@@ -11,6 +11,9 @@ export function haversineKm(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+// The routing server answers for a car. An auto keeps about 25 km an hour on our roads.
+const autoMin = (km, carMin = 0) => Math.max(1, Math.round(Math.max(carMin, km / 25 * 60)));
+
 // Road route between two points. Falls back to a straight line if the routing server is unreachable.
 export async function route(a, b) {
   const url = `${OSRM}${a.lng},${a.lat};${b.lng},${b.lat}?overview=full&geometries=geojson`;
@@ -25,13 +28,13 @@ export async function route(a, b) {
     if (!rt) throw new Error("no route");
     return {
       km: rt.distance / 1000,
-      min: Math.max(1, Math.round(rt.duration / 60)),
+      min: autoMin(rt.distance / 1000, rt.duration / 60),
       path: rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]),
       real: true,
     };
   } catch (e) {
     const km = haversineKm(a, b) * 1.3;
-    return { km, min: Math.max(1, Math.round(km * 3)), path: [[a.lat, a.lng], [b.lat, b.lng]], real: false };
+    return { km, min: autoMin(km), path: [[a.lat, a.lng], [b.lat, b.lng]], real: false };
   }
 }
 

@@ -2,6 +2,14 @@
 
 A working demo of a driver-owned auto stand. Passenger, driver and committee use separate phones and see the same live data. Student prototype by Aflah, AKM HSS Kottoor. Invited testers only; it is not a public taxi service.
 
+## Demo mode
+
+**Try the demo, no code needed** on the first screen opens a demo. Add `?demo=1` to the address to open it directly. Sample drivers and passengers act by themselves, and the bar at the top switches between passenger, driver and committee. It runs only in that browser (`js/demo.js`): nothing is written to the database, and its QR is plain text that cannot take money.
+
+## Several logins on one phone
+
+Account > **Add another login** keeps up to 6 logins on one phone. Only the open login gets ride requests.
+
 ## How a ride works
 
 1. Everyone joins with a name and a stand code. Each role has its own code.

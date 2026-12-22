@@ -2,6 +2,7 @@ import { APP, STAND, DEFAULT_PICKUP, PLACES, fareFor } from "./data.js";
 import { route, search, townSearch, along, gmapsLink, haversineKm } from "./geo.js";
 import { createMap } from "./map.js";
 import { t, getLang, setLang, paint, serverText } from "./lang.js";
+import { createDemo } from "./demo.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +19,21 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
 };
 let token = store.get(KEY);
-function setToken(x) { token = x; store.set(KEY, x); }
+function setToken(x) { token = x; if (!demo) store.set(KEY, x); }
+let demo = null; // set while demo mode is on: then nothing goes to the database
+
+/* ---------- several logins on one phone ---------- */
+const ACC = KEY + "-logins";
+let logins = []; try { logins = JSON.parse(store.get(ACC)) || []; } catch (e) { /* start empty */ }
+const saveLogins = () => store.set(ACC, JSON.stringify(logins));
+function keepLogin(me) {
+  if (demo || !token) return;
+  const x = { t: token, n: me.name, r: me.role, a: me.auto || "" }, i = logins.findIndex((l) => l.t === token || (x.a && l.a === x.a));
+  if (i >= 0 && JSON.stringify(logins[i]) === JSON.stringify(x)) return;
+  if (i >= 0) logins[i] = x; else logins = [...logins, x].slice(-6);
+  saveLogins();
+}
+function dropLogin(tk) { logins = logins.filter((l) => l.t !== tk); saveLogins(); }
 
 /* ---------- small helpers ---------- */
 let modalOk = null;
@@ -69,12 +84,13 @@ const now = () => Date.now() + skew;
 function net(cls) { $("net").className = "net " + cls; $("net").textContent = { ok: t("● Live", "● ലൈവ്"), bad: t("Offline", "ഓഫ്‌ലൈൻ"), wait: "…" }[cls] || ""; }
 async function rpc(name, args) {
   const c = new AbortController(), x = setTimeout(() => c.abort(), 15000);
+  if (demo && name !== "ak_stands") { clearTimeout(x); return demo.rpc(name, args); }
   try { return await db.rpc(name, args).abortSignal(c.signal); } catch (error) { return { error }; } finally { clearTimeout(x); }
 }
 function apply(data) {
   if (S && data.now < S.now) return; // an older answer that came late
   fails = 0; skew = data.now - Date.now(); net("ok");
-  const prev = S; S = data; render(prev);
+  const prev = S; S = data; keepLogin(data.me); render(prev);
 }
 async function refresh() {
   if (!token) return;
@@ -83,8 +99,8 @@ async function refresh() {
   const asked = token, { data, error } = await rpc("ak_state", { p_token: token });
   loading = false;
   if (asked !== token) return;
-  if (error || !data) { if (++fails > 1) net("bad"); }
-  else if (data.error) { setToken(null); S = null; showJoin(t("You were signed out. Join again.", "നിങ്ങൾ പുറത്തായി. വീണ്ടും ചേരുക.")); }
+  if (error || !data) { if (++fails > 1) { net("bad"); if (!S) boot(t("No internet. Trying again…", "ഇന്റർനെറ്റ് ഇല്ല. വീണ്ടും ശ്രമിക്കുന്നു…")); } }
+  else if (data.error) { dropLogin(asked); setToken(null); S = null; showJoin(t("You were signed out. Join again.", "നിങ്ങൾ പുറത്തായി. വീണ്ടും ചേരുക.")); }
   else apply(data);
   if (again) { again = false; refresh(); }
 }
@@ -93,8 +109,9 @@ let busy = false;
 async function send(what, p = {}, quiet) {
   if (busy && !quiet) return t("Wait…", "കാത്തിരിക്കുക…");
   if (!quiet) busy = true;
-  const { data, error } = await rpc("ak_act", { p_token: token, p_do: what, p });
+  const asked = token, { data, error } = await rpc("ak_act", { p_token: asked, p_do: what, p });
   if (!quiet) busy = false;
+  if (asked !== token) return ""; // another login was opened meanwhile
   if (error || !data) return t("No connection. Try again.", "കണക്ഷൻ ഇല്ല. വീണ്ടും ശ്രമിക്കുക.");
   if (data.error === "signed_out") { refresh(); return t("Join again", "വീണ്ടും ചേരുക"); }
   if (data.error) { if (!quiet) refresh(); return serverText(data.error); }
@@ -135,6 +152,25 @@ async function start3D(canvas, opts) {
   try { const a = f(canvas, opts); setTimeout(() => end(true), 250); return a; } catch (e) { end(false); return null; }
 }
 
+/* ---------- changing the login, and demo mode ---------- */
+const boot = (m) => { $("boot").textContent = m; $("boot").hidden = !m; };
+function clearScreen() { S = null; sheetKey = ""; ride3D?.dispose(); ride3D = null; Object.assign(P, { drop: null, plan: null, stand: 0, moved: false, booking: false }); P.planId++; $("app").hidden = true; }
+function useLogin(x) { clearScreen(); hero?.dispose(); hero = null; $("join").hidden = true; setToken(x); net("wait"); boot(t("Connecting…", "ബന്ധിപ്പിക്കുന്നു…")); listen(); refresh(); }
+const roleName = (r) => ({ passenger: t("Passenger", "യാത്രക്കാർ"), driver: t("Driver", "ഡ്രൈവർ"), committee: t("Committee", "കമ്മിറ്റി") }[r]);
+const loginRows = (l) => l.map((x) => `<div class="item"><div class="av">${esc(x.n[0])}</div><div class="grow"><b>${esc(x.n)}</b><span class="small">${roleName(x.r)}${x.a ? " · " + esc(x.a) : ""}</span></div><button type="button" class="btn sm gb" data-login="${esc(x.t)}">${t("Open", "തുറക്കുക")}</button></div>`).join("");
+const loginsHtml = () => (demo ? "" : `<div class="block"><b class="h">${t("Logins on this phone", "ഈ ഫോണിലെ ലോഗിനുകൾ")}</b><span class="small">${t("Only the open login gets ride requests.", "തുറന്നിരിക്കുന്ന ലോഗിനിൽ മാത്രമേ യാത്രകൾ വരൂ.")}</span>${loginRows(logins.filter((l) => l.t !== token))}<button class="btn gb wide" data-a="addlogin">${t("Add another login", "മറ്റൊരു ലോഗിൻ ചേർക്കുക")}</button></div>`);
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-login]"); if (b) useLogin(b.dataset.login); });
+function startDemo(r = "passenger") {
+  clearScreen(); hero?.dispose(); hero = null; $("join").hidden = true;
+  demo ||= createDemo(() => STANDS); demo.setRole(r); token = "demo:" + r;
+  $("demobar").hidden = false; document.querySelectorAll("[data-demo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.demo === r));
+  refresh();
+}
+const endDemo = () => location.replace(location.pathname);
+document.querySelectorAll("[data-demo]").forEach((b) => (b.onclick = () => startDemo(b.dataset.demo)));
+$("demoGo").onclick = () => startDemo(); $("demoEnd").onclick = endDemo;
+setInterval(() => { if (demo && !document.hidden) refresh(); }, 700);
+
 /* ---------- join ---------- */
 let role = "passenger";
 function setRole(r) {
@@ -152,7 +188,7 @@ function fillStands() {
 }
 document.querySelectorAll("[data-role]").forEach((b) => (b.onclick = () => setRole(b.dataset.role)));
 async function showJoin(msg = "") {
-  $("app").hidden = true; $("join").hidden = false; document.body.classList.remove("in"); net("");
+  boot(""); $("app").hidden = true; $("join").hidden = false; put($("saved"), logins.length ? `<b>${t("Continue as", "തുടരുക")}</b>${loginRows(logins)}` : ""); document.body.classList.remove("in"); net("");
   $("hdName").textContent = APP.name; $("hdStand").textContent = t("Student prototype · testers only", "വിദ്യാർത്ഥി പ്രോട്ടോടൈപ്പ് · പരീക്ഷണത്തിനു മാത്രം"); $("jErr").textContent = msg;
   fillStands();
   if (!hero) hero = await start3D($("heroCanvas"), { sticker: "Raju", plate: "KL-53", angle: -0.1, fov: 34 });
@@ -171,9 +207,13 @@ $("joinForm").onsubmit = async (e) => {
   listen(); await refresh();
   wait($("jGo"), false); $("jGo").textContent = t("Join", "ചേരുക");
 };
-const leave = () => modal(t("Leave the stand?", "സ്റ്റാൻഡിൽ നിന്ന് പുറത്തുപോകണോ?"), `<p>${t("You can join again with your name and code.", "പേരും കോഡും നൽകി വീണ്ടും ചേരാം.")}</p>`, async () => { await send("leave", {}, true); setToken(null); location.reload(); });
+const leave = () => demo ? endDemo() : S.me.role === "passenger" && ["trip", "reached"].includes(S.ride?.stage) ? modal(t("Finish the ride first", "ആദ്യം യാത്ര പൂർത്തിയാക്കുക"), `<p>${t("You are on a ride now. You can leave after you pay.", "നിങ്ങൾ ഇപ്പോൾ യാത്രയിലാണ്. പണം നൽകിയ ശേഷം പുറത്തുപോകാം.")}</p>`) : modal(t("Leave the stand?", "സ്റ്റാൻഡിൽ നിന്ന് പുറത്തുപോകണോ?"), `<p>${t("You can join again with your name and code.", "പേരും കോഡും നൽകി വീണ്ടും ചേരാം.")}</p>`, async () => {
+  // A waiting ride is cancelled first, or a driver would come for nobody.
+  if (S.me.role === "passenger" && ["offer", "coming", "arrived"].includes(S.ride?.stage)) { const bad = await send("cancel"); if (bad) return bad; }
+  await send("leave", {}, true); dropLogin(token); setToken(null); location.reload();
+});
 $("langBtn").onclick = () => switchLang();
-function switchLang() { setLang(getLang() === "ml" ? "en" : "ml"); texts(); if (S) { sheetKey = ""; render(S); map?.names(); } else showJoin(); }
+function switchLang() { setLang(getLang() === "ml" ? "en" : "ml"); texts(); boot(""); if (S) { sheetKey = ""; render(S); map?.names(); } else showJoin(); }
 function texts() {
   $("langBtn").textContent = getLang() === "ml" ? "EN" : innerWidth < 480 ? "മല" : "മലയാളം"; $("langBtn").setAttribute("aria-label", getLang() === "ml" ? "Change to English" : "മലയാളത്തിലേക്ക് മാറ്റുക");
   $("tapMode").textContent = P.tap === "drop" ? t("Tap map: drop", "മാപ്പ്: ഇറങ്ങാൻ") : t("Tap map: pickup", "മാപ്പ്: കയറാൻ");
@@ -188,11 +228,12 @@ function render(prev) {
   const first = $("app").hidden, me = S.me;
   const mine = STANDS.find((s) => s.id === S.stand.id); if (mine) Object.assign(mine, { name: S.stand.name, ml: S.stand.ml, lat: S.stand.lat, lng: S.stand.lng, ready: S.stand.ready, approx: S.stand.approx });
   if (first) {
+    boot("");
     hero?.dispose(); hero = null;
     $("join").hidden = true; $("app").hidden = false; document.body.classList.add("in"); $("app").dataset.role = me.role;
     $("mapwrap").hidden = me.role === "committee"; tab = "home";
     if (me.role !== "committee" && !map) {
-      map = createMap($("map"), { onTap: me.role === "passenger" ? onTap : undefined });
+      map = createMap($("map"), { onTap });
       map?.invalidate(); map?.fit([S.stand], "stand");
     }
   }
@@ -248,7 +289,7 @@ const accountHtml = () => `<div class="block driver-row"><div class="av">${esc(S
 const standHtml = (s) => `<div class="block row"><div class="grow"><span class="lbl">${t("Auto stand", "ഓട്ടോ സ്റ്റാൻഡ്")}</span><b>${esc(sName(s))}</b>${s.approx ? `<span class="small">${t("Town centre, approximate place", "ടൗൺ സെന്റർ, ഏകദേശ സ്ഥാനം")}</span>` : ""}</div><button class="btn sm gb" data-a="stands">${t("Change", "മാറ്റുക")}</button></div>`;
 const footHtml = () => `<button class="btn gb wide" data-a="lang">${getLang() === "ml" ? "Change to English" : "മലയാളത്തിലേക്ക് മാറ്റുക"}</button>
   <div class="block"><b>${t("About this app", "ഈ ആപ്പിനെക്കുറിച്ച്")}</b><p class="small">${t("Student prototype by Aflah, AKM HSS Kottoor. Invited testers only. We store your name and the places you pick. The committee can delete them.", "AKM HSS കോട്ടൂരിലെ അഫ്‌ലഹിന്റെ വിദ്യാർത്ഥി പ്രോട്ടോടൈപ്പ്. ക്ഷണിച്ചവർക്കു മാത്രം. നിങ്ങളുടെ പേരും തിരഞ്ഞെടുത്ത സ്ഥലങ്ങളും സൂക്ഷിക്കും. കമ്മിറ്റിക്ക് അവ മായ്ക്കാം.")}</p><p class="small">Map: OpenStreetMap, OpenFreeMap, MapLibre. Routes: OSRM. Search: Photon. Towns: GeoNames.</p></div>
-  <button class="btn gb wide" data-a="leave">${t("Leave the stand", "പുറത്തുപോകുക")}</button>`;
+  <button class="btn gb wide" data-a="leave">${demo ? t("Close the demo", "ഡെമോ അടയ്ക്കുക") : t("Leave the stand", "പുറത്തുപോകുക")}</button>`;
 const accTitle = () => `<h2 class="ttl">${t("Account", "അക്കൗണ്ട്")}</h2>`;
 
 /* ---------- choosing a stand ---------- */
@@ -292,7 +333,7 @@ const searchHtml = () => `
 
 function renderPassenger() {
   const r = S.ride;
-  if (tab !== "home") { if (draw(tab === "trips" ? tripsHtml() : `${accTitle()}${accountHtml()}${r ? "" : standHtml(pStand())}${footHtml()}`)) { ride3D?.dispose(); ride3D = null; } return; }
+  if (tab !== "home") { if (draw(tab === "trips" ? tripsHtml() : `${accTitle()}${accountHtml()}${r ? "" : standHtml(pStand())}${loginsHtml()}${footHtml()}`)) { ride3D?.dispose(); ride3D = null; } return; }
   map?.setQueue(r ? S.free : frees(pStand().id));
   if (!r) {
     if (!P.moved) homePick();
@@ -335,13 +376,16 @@ function showRide(r) {
 
 /* ---------- UPI: the QR carries the driver's UPI ID and the fare; money goes straight to the driver ---------- */
 const upiLink = (r) => `upi://pay?pa=${r.upi}&pn=${encodeURIComponent(r.driver.name)}&am=${(+r.fare).toFixed(2)}&cu=INR&tn=${encodeURIComponent("Auto Koottam ride " + r.id)}`;
+// In demo mode the QR is plain text, so no UPI app can send money with it.
+const payCode = (r) => (demo ? `AUTO KOOTTAM DEMO. Not a payment. Rs ${r.fare}` : upiLink(r));
 function qrSvg(text) { const q = window.qrcode(0, "M"); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 4, margin: 12, scalable: true }); }
 const phone = matchMedia("(pointer: coarse)").matches;
 function payHtml(r, passenger) {
-  return `<div class="pay"><div class="payamt">${rupee(r.fare)}</div><div class="qr" role="img" aria-label="UPI QR ${rupee(r.fare)}">${qrSvg(upiLink(r))}</div>
+  return `<div class="pay"><div class="payamt">${rupee(r.fare)}</div><div class="qr" role="img" aria-label="UPI QR ${rupee(r.fare)}">${qrSvg(payCode(r))}</div>
     <b>${esc(r.driver.name)}</b><span class="small">${esc(r.upi)}</span>
-    ${passenger ? `${phone ? `<a class="btn kb wide" href="${esc(upiLink(r))}">${t("Open my UPI app", "എന്റെ UPI ആപ്പ് തുറക്കുക")}</a>` : ""}
-      <p class="small">${t("Scan with any UPI app. Check the name and the amount before you pay.", "ഏത് UPI ആപ്പിലും സ്കാൻ ചെയ്യാം. പേരും തുകയും നോക്കിയ ശേഷം നൽകുക.")}</p>
+    ${demo ? `<p class="claimed">${t("Demo QR: it cannot take money.", "ഡെമോ QR: ഇതിൽ പണം പോകില്ല.")}</p>` : ""}
+    ${passenger ? `${phone && !demo ? `<a class="btn kb wide" href="${esc(upiLink(r))}">${t("Open my UPI app", "എന്റെ UPI ആപ്പ് തുറക്കുക")}</a>` : ""}
+      <p class="small">${demo ? t("Press the button to see the next step.", "അടുത്ത ഘട്ടം കാണാൻ ബട്ടൺ അമർത്തുക.") : t("Scan with any UPI app. Check the name and the amount before you pay.", "ഏത് UPI ആപ്പിലും സ്കാൻ ചെയ്യാം. പേരും തുകയും നോക്കിയ ശേഷം നൽകുക.")}</p>
       <button class="btn yb wide big" data-a="claim" ${r.claimed ? "disabled" : ""}>${r.claimed ? t("Waiting for the driver to confirm…", "ഡ്രൈവർ ഉറപ്പാക്കാൻ കാത്തിരിക്കുന്നു…") : t("I have paid", "ഞാൻ പണം നൽകി")}</button>`
     : `<p class="small">${t("Ask the passenger to scan this.", "യാത്രക്കാരോട് ഇത് സ്കാൻ ചെയ്യാൻ പറയുക.")}</p>`}</div>`;
 }
@@ -448,13 +492,13 @@ function renderDriver() {
   const me = S.me, r = S.ride;
   map?.setQueue(S.queue.length); wake(); watch();
   if (me.status !== "active") {
-    if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${standHtml(S.stand)}${footHtml()}`);
+    if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${standHtml(S.stand)}${loginsHtml()}${footHtml()}`);
     draw(`<div class="block"><p class="status">${me.status === "pending" ? t("Waiting for the committee to approve you", "കമ്മിറ്റിയുടെ അനുമതിക്കായി കാത്തിരിക്കുന്നു") : t("The committee did not approve this auto.", "കമ്മിറ്റി ഈ വണ്ടി അംഗീകരിച്ചില്ല.")}</p><p class="small">${me.status === "pending" ? t("Licence and badge are checked at the stand.", "ലൈസൻസും ബാഡ്ജും സ്റ്റാൻഡിൽ പരിശോധിക്കും.") : t("Leave and join again to ask once more.", "വീണ്ടും അപേക്ഷിക്കാൻ പുറത്തുപോയി വീണ്ടും ചേരുക.")}</p></div>${standHtml(S.stand)}`);
     return;
   }
   if (tab === "queue") return void draw(`<h2 class="ttl">${t("Queue", "ക്യൂ")}</h2>${queueHtml()}`);
   if (tab === "trips") return void draw(tripsHtml());
-  if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${upiHtml(me)}${standHtml(S.stand)}${gpsHtml(me)}${pollHtml() || `<div class="block"><b>${t("App fee", "ആപ്പ് ഫീസ്")}</b><span class="small">${t(`₹${S.stand.fee} a month, the same for every driver. No commission on rides.`, `മാസം ₹${S.stand.fee}, എല്ലാവർക്കും ഒരുപോലെ. യാത്രയ്ക്ക് കമ്മീഷൻ ഇല്ല.`)}</span></div>`}${footHtml()}`);
+  if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${upiHtml(me)}${standHtml(S.stand)}${gpsHtml(me)}${pollHtml() || `<div class="block"><b>${t("App fee", "ആപ്പ് ഫീസ്")}</b><span class="small">${t(`₹${S.stand.fee} a month, the same for every driver. No commission on rides.`, `മാസം ₹${S.stand.fee}, എല്ലാവർക്കും ഒരുപോലെ. യാത്രയ്ക്ക് കമ്മീഷൻ ഇല്ല.`)}</span></div>`}${loginsHtml()}${footHtml()}`);
   const pos = S.queue.findIndex((x) => x.id === me.id) + 1;
   let h = "";
   if (r?.stage === "offer") h = `<div class="block req">
@@ -516,7 +560,7 @@ function renderCommittee() {
     <div class="block"><b class="h">${t("Stand", "സ്റ്റാൻഡ്")}</b><p class="small">${t(`Fee now ₹${S.stand.fee} a month. Drivers change it by vote.`, `ഇപ്പോൾ മാസം ₹${S.stand.fee}. ഡ്രൈവർമാർ വോട്ടിലൂടെ മാറ്റും.`)}</p>
       <div class="row" style="margin-top:10px"><button class="btn gb grow" data-a="poll">${t("Start a fee vote", "ഫീസ് വോട്ട് തുടങ്ങുക")}</button><button class="btn gb grow" data-a="here">${t("Move stand to my location", "സ്റ്റാൻഡ് എന്റെ സ്ഥലത്തേക്ക് മാറ്റുക")}</button></div>
       <div class="toggle" style="margin-top:12px"><input type="checkbox" id="geo" data-a="geofence" ${S.stand.geofence ? "checked" : ""}><label for="geo" class="grow">${t(`Drivers must be within ${S.stand.radius} m to join the queue`, `ക്യൂവിൽ ചേരാൻ ഡ്രൈവർ ${S.stand.radius} മീറ്ററിനുള്ളിൽ വേണം`)}</label></div>
-      <button class="btn gb wide" data-a="clear" style="margin-top:12px">${t("Delete test rides and passengers", "പരീക്ഷണ യാത്രകൾ മായ്ക്കുക")}</button></div>${footHtml()}`);
+      <button class="btn gb wide" data-a="clear" style="margin-top:12px">${t("Delete test rides and passengers", "പരീക്ഷണ യാത്രകൾ മായ്ക്കുക")}</button></div>${loginsHtml()}${footHtml()}`);
 }
 async function moveStand(b) {
   wait(b, true); let p = null; try { p = await getPos(); } catch (e) { /* type it instead */ } wait(b, false);
@@ -539,6 +583,7 @@ $("sheet").addEventListener("click", async (e) => {
   if (!a) return;
   if (a === "voice") return voice();
   if (a === "leave") return leave();
+  if (a === "addlogin") { clearScreen(); setToken(null); return showJoin(); }
   if (a === "lang") return switchLang();
   if (a === "stands") return openStands();
   if (a === "use") return pickStand(+id);
@@ -561,11 +606,12 @@ $("sheet").addEventListener("click", async (e) => {
   }
   if (a === "accept" || a === "skip") return S.ride && act(a, { id: S.ride.id }, b);
   if (a === "cash" || a === "upi") return act("paid", { by: a === "upi" ? "UPI" : "Cash" }, b);
-  if (a === "qr") return S.me.upi ? act("payqr", { on: true }, b) : askUpi(true);
+  if (a === "qr") return S.me.upi || demo ? act("payqr", { on: true }, b) : askUpi(true);
   if (a === "nocash") return act("payqr", { on: false }, b);
   if (a === "yes" || a === "no") return act("vote", { id: S.poll.id, yes: a === "yes" }, b);
   if (a === "gps" || a === "geofence") { const on = b.checked; if (!(await act(a, { on }, b)) && b.isConnected) b.checked = !on; return; }
   if (a === "poll") return modal(t("New monthly fee", "പുതിയ മാസ ഫീസ്"), `<label class="lbl" for="fee">${t("Rupees a month", "മാസം എത്ര രൂപ")}</label><input id="fee" type="number" min="0" max="2000" value="${S.stand.fee}">`, () => send("poll", { fee: Math.round(+$("fee").value) }), t("Start vote", "വോട്ട് തുടങ്ങുക"));
+  if (a === "clear" && S.rides.some((r) => ["offer", ...ride_on].includes(r.stage))) return modal(t("A ride is going on", "ഒരു യാത്ര നടക്കുന്നു"), `<p>${t("Delete the test data after it ends.", "അത് കഴിഞ്ഞ ശേഷം മായ്ക്കുക.")}</p>`);
   if (a === "clear") return modal(t("Delete test data?", "പരീക്ഷണ വിവരം മായ്ക്കണോ?"), `<p>${t("All rides, complaints, votes and passengers of this stand are deleted. Drivers stay. This cannot be undone.", "ഈ സ്റ്റാൻഡിലെ യാത്രകൾ, പരാതികൾ, വോട്ടുകൾ, യാത്രക്കാർ എല്ലാം മായും. ഡ്രൈവർമാർ തുടരും. തിരിച്ചെടുക്കാനാവില്ല.")}</p>`, () => send("clear"));
   if (a === "block") return modal(t("Block this driver for 3 days?", "ഈ ഡ്രൈവറെ 3 ദിവസം തടയണോ?"), `<p>${t("They cannot join the queue until then.", "അതുവരെ ക്യൂവിൽ ചേരാനാവില്ല.")}</p>`, () => send("block", { id }));
   if (a === "remove") return modal(t(`Remove ${b.dataset.n}?`, `${b.dataset.n} നെ നീക്കണോ?`), `<p>${t("The driver and complaints about them are deleted. They must join and be approved again. This cannot be undone.", "ഡ്രൈവറും അവരെക്കുറിച്ചുള്ള പരാതികളും മായും. വീണ്ടും ചേർന്ന് അനുമതി വാങ്ങണം. തിരിച്ചെടുക്കാനാവില്ല.")}</p>`, () => send("remove", { user }), t("Remove", "നീക്കുക"));
@@ -596,4 +642,5 @@ addEventListener("resize", texts);
 paint(); texts();
 const h0 = location.hash.slice(1); setRole(["passenger", "driver", "committee"].includes(h0) ? h0 : "passenger");
 loadStands();
-if (token) { net("wait"); $("hdStand").textContent = t("Connecting…", "ബന്ധിപ്പിക്കുന്നു…"); listen(); refresh(); } else showJoin();
+if (new URLSearchParams(location.search).has("demo")) startDemo(); // share <address>?demo=1 to open the demo directly
+else if (token) useLogin(token); else showJoin();

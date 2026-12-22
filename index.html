@@ -23,10 +23,17 @@
   <span class="brand"><img src="assets/icon.svg" alt="" width="40" height="40"><span><b id="hdName">Auto Koottam</b><small id="hdStand"></small></span></span>
   <span class="who"><span id="net" class="net" role="status"></span><button class="btn sm lv" id="langBtn"></button></span>
 </header>
+<div class="demobar" id="demobar" hidden>
+  <span data-en="Demo: sample drivers, no real ride or money" data-ml="ഡെമോ: സാമ്പിൾ ഡ്രൈവർമാർ, യഥാർത്ഥ യാത്രയോ പണമോ ഇല്ല"></span>
+  <div class="row"><button data-demo="passenger" data-en="Passenger" data-ml="യാത്രക്കാർ"></button><button data-demo="driver" data-en="Driver" data-ml="ഡ്രൈവർ"></button><button data-demo="committee" data-en="Committee" data-ml="കമ്മിറ്റി"></button><button id="demoEnd" data-en="Close" data-ml="അടയ്ക്കുക"></button></div>
+</div>
 
 <main class="wrap">
+  <p class="boot" id="boot" role="status" hidden></p>
   <section id="join" hidden>
     <div class="join3d stage3d" id="joinStage"><img src="assets/auto.png" alt=""><canvas id="heroCanvas" aria-label="3D auto-rickshaw"></canvas><span class="spin" aria-hidden="true"></span></div>
+    <button type="button" class="btn kb wide big" id="demoGo" data-en="Try the demo, no code needed" data-ml="ഡെമോ പരീക്ഷിക്കുക, കോഡ് വേണ്ട"></button>
+    <div class="saved" id="saved"></div>
     <form class="screen sheet" id="joinForm" novalidate>
       <h1 data-en="Join the stand" data-ml="സ്റ്റാൻഡിൽ ചേരുക"></h1>
       <div class="seg" role="radiogroup" aria-label="Role">
