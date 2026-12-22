@@ -20,6 +20,7 @@ export function createDemo(getStands) {
   setStand(1);
   const you = drivers[4], rides = [], reports = [];
   let poll = null, votes = {};
+  const fund = [{ id: 1, amount: 5970, note: "Monthly fees left over (sample)", by: "Demo committee", at: t0 - 72 * HOUR }, { id: 2, amount: -1500, note: "Tyre help for a driver (sample)", by: "Demo committee", at: t0 - 24 * HOUR }];
   const past = (guest, d, to, km, ago, rating) => rides.push({ id: seq++, guest, driver: d, stage: "paid", pick: { label: "Near the stand" }, dest: { label: to }, km, fare: fareFor(km), payBy: "Cash", rating, created: t0 - ago, paidAt: t0 - ago, closed: true, skipped: [] });
   past("Anu", "s1", "Perinthalmanna Town", 2.4, 2 * HOUR, 5); past("Fathima", "s2", "Angadipuram Town", 1.9, HOUR, 4);
   reports.push({ id: 1, kind: "report", txt: "Refusal or overcharge, ride to Angadipuram Town", driver: "s2", passenger: "Fathima", result: null });
@@ -79,6 +80,7 @@ export function createDemo(getStands) {
       me: { id: role === "driver" ? "you" : role, role, name: me.name, auto: me.auto, sticker: me.sticker, status: me.status, upi: me.upi || null, on: !!me.on, gps: !!me.gps, blocked: !!me.blocked } };
     const r = role === "passenger" ? mine() : role === "driver" ? job() : null;
     if (role !== "passenger") {
+      out.x = { fund: { total: fund.reduce((a, y) => a + y.amount, 0), list: [...fund].reverse() } };
       out.queue = qs;
       if (poll) out.poll = { ...poll, yes: Object.values(votes).filter(Boolean).length, no: Object.values(votes).filter((x) => !x).length, voted: "you" in votes };
     }
@@ -140,6 +142,11 @@ export function createDemo(getStands) {
       return null;
     }
     const d = drv(p.user), x = reports.find((y) => y.id === +p.id);
+    if (what === "fund") {
+      if (!p.amount) return no("Write an amount up to 500000"); if ((p.note || "").trim().length < 3) return no("Write what it was for");
+      if (p.amount < 0 && fund.reduce((a, y) => a + y.amount, 0) + p.amount < 0) return no("The fund does not have that much");
+      fund.push({ id: fund.length + 1, amount: p.amount, note: p.note.trim(), by: "Demo committee", at: Date.now() }); return null;
+    }
     if (what === "approve" && d) d.status = "active", d.back = d.sample ? Date.now() + 3000 : 0;
     else if (what === "reject" && d) d.status = "rejected";
     else if (what === "remove" && d) { if (busy(d.id)) return no("This driver is on a ride. Try after it ends."); d.status = "rejected"; d.on = false; }

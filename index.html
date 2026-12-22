@@ -51,11 +51,13 @@
         <input id="jAuto" maxlength="14" placeholder="KL-53 A 1021" autocapitalize="characters" autocomplete="off">
         <label class="lbl" for="jStick" data-en="Sticker name on your auto (optional)" data-ml="വണ്ടിയിലെ സ്റ്റിക്കർ പേര് (വേണമെങ്കിൽ)"></label>
         <input id="jStick" maxlength="14" autocomplete="off">
+        <div id="pinBox" hidden><label class="lbl" for="jPin" data-en="Your PIN" data-ml="നിങ്ങളുടെ PIN"></label><input id="jPin" type="password" maxlength="6" inputmode="numeric" autocomplete="off"></div>
       </div>
       <label class="lbl" for="jCode" data-en="Stand code" data-ml="സ്റ്റാൻഡ് കോഡ്"></label>
       <input id="jCode" maxlength="12" inputmode="numeric" autocomplete="off">
       <p class="err" id="jErr" role="alert"></p>
       <button class="btn yb wide big" id="jGo" data-en="Join" data-ml="ചേരുക"></button>
+      <div id="gBox" hidden><button type="button" class="btn gb wide big" id="gGo" data-en="Continue with Google, no code" data-ml="Google വഴി കയറുക, കോഡ് വേണ്ട"></button></div>
       <a class="btn gb wide" id="jFeed" target="_blank" rel="noopener" data-en="Give feedback" data-ml="അഭിപ്രായം അറിയിക്കുക"></a>
       <p class="small" data-en="This is a test by a student, not a public taxi service. We store your name and the places you pick. The committee can delete them." data-ml="ഇത് ഒരു വിദ്യാർത്ഥിയുടെ പരീക്ഷണമാണ്, പൊതു ടാക്സി സേവനമല്ല. നിങ്ങളുടെ പേരും തിരഞ്ഞെടുത്ത സ്ഥലങ്ങളും സൂക്ഷിക്കും. കമ്മിറ്റിക്ക് അവ മായ്ക്കാം."></p>
     </form>

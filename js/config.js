@@ -4,3 +4,6 @@ export const SUPABASE_URL = "https://fpuwrwzpqweekffnzmyt.supabase.co";
 // The feedback form from the last slide of the pitch.
 export const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSc2Jzc5RzmslDLKVMy8INNarM4pDq2e9lrTJVtWzfqaDywUpA/viewform";
 export const SUPABASE_KEY = "sb_publishable_uKKFu8_TrxOumlYuWZRUHQ_E7hsQNqA";
+// Switched on only after the setup in SETUP-NEXT.md is done.
+export const GOOGLE_LOGIN = false;
+export const VAPID_PUBLIC = ""; // public key for notifications

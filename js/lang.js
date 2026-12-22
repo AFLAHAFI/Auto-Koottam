@@ -36,6 +36,16 @@ const SERVER = {
   "Add your UPI ID first": "ആദ്യം UPI ID ചേർക്കുക",
   "Vote is closed": "വോട്ടിംഗ് അവസാനിച്ചു", "Bad location": "സ്ഥാനം ശരിയല്ല",
   "This driver is on a ride. Try after it ends.": "ഈ ഡ്രൈവർ യാത്രയിലാണ്. അതു കഴിഞ്ഞ് ശ്രമിക്കുക.",
+  "Enter your PIN": "നിങ്ങളുടെ PIN എഴുതുക", "Wrong PIN": "PIN തെറ്റാണ്",
+  "PIN must be 4 to 6 numbers": "PIN 4 മുതൽ 6 വരെ അക്കം വേണം",
+  "Write a 10-digit mobile number": "10 അക്ക മൊബൈൽ നമ്പർ എഴുതുക",
+  "Tick the box to agree first": "ആദ്യം സമ്മതം ടിക്ക് ചെയ്യുക",
+  "Code must be 6 to 12 letters or numbers": "കോഡിൽ 6 മുതൽ 12 വരെ അക്ഷരമോ അക്കമോ വേണം",
+  "This stand has its own code. Join it with that code.": "ഈ സ്റ്റാൻഡിന് സ്വന്തം കോഡുണ്ട്. ആ കോഡ് നൽകി ചേരുക.",
+  "This stand does not take bookings from outside yet": "ഈ സ്റ്റാൻഡ് പുറത്തുള്ളവരുടെ ബുക്കിംഗ് ഇപ്പോൾ എടുക്കുന്നില്ല",
+  "Sign in with Google first": "ആദ്യം Google വഴി കയറുക",
+  "Write an amount up to 500000": "500000 വരെയുള്ള തുക എഴുതുക", "Write what it was for": "എന്തിനാണെന്ന് എഴുതുക",
+  "The fund does not have that much": "ഫണ്ടിൽ അത്രയും പണമില്ല",
   "Fee must be 0 to 2000": "ഫീസ് 0 മുതൽ 2000 വരെ ആയിരിക്കണം",
 };
 export function serverText(m) {
