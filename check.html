@@ -13,12 +13,12 @@
 <div class="sheet"><div class="block" id="out"></div><p class="small">All lines must say OK. If one fails, check the internet and reload.</p><a class="btn yb wide" href="./">Open the app</a></div></main>
 <script src="vendor/leaflet/leaflet.js"></script><script src="vendor/maplibre/maplibre-gl.js"></script><script src="vendor/maplibre/leaflet-maplibre-gl.js"></script><script src="vendor/supabase.js"></script>
 <script type="module">
-import { createMap } from "./js/map.js";
+import { createMap, baseName } from "./js/map.js";
 import { route, search } from "./js/geo.js";
 import { STAND, DEFAULT_PICKUP, PLACES } from "./js/data.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./js/config.js";
 const out = document.getElementById("out");
-const line = (n) => { const d = document.createElement("div"); d.className = "item"; d.innerHTML = `<b class="grow">${n}</b><span class="pill">…</span>`; out.append(d); return (ok, t) => { const p = d.lastChild; p.className = "pill " + (ok ? "g" : "r"); p.textContent = (ok ? "OK" : "Failed") + (t ? " · " + t : ""); }; };
+const line = (n) => { const d = document.createElement("div"); d.className = "item"; d.innerHTML = `<b class="grow">${n}</b><span class="pill">…</span>`; out.append(d); return (ok, t) => { const p = d.lastChild; p.className = "pill " + (ok ? "g" : "r"); p.style.whiteSpace = "normal"; p.textContent = (ok ? "OK" : "Failed") + (t ? " · " + t : ""); }; };
 const L1 = line("Database"), L2 = line("Live updates"), L3 = line("Kerala map"), L4 = line("Road route"), L5 = line("Place search");
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
 // A wrong token must be refused: that proves the database answers.
@@ -28,7 +28,7 @@ const c = db.channel("check", { config: { broadcast: { self: true } } }), t2 = s
 c.on("broadcast", { event: "x" }, () => { clearTimeout(t2); L2(true); }).subscribe((s) => { if (s === "SUBSCRIBED") c.send({ type: "broadcast", event: "x", payload: {} }); });
 const map = createMap(document.getElementById("map")), drop = PLACES[0];
 map.setQueue(3); map.setPick(DEFAULT_PICKUP); map.setDrop(drop); map.fit([STAND, DEFAULT_PICKUP, drop], "c");
-setTimeout(() => { const gl = document.querySelector(".leaflet-gl-layer canvas, canvas.maplibregl-canvas"), img = document.querySelector("img.leaflet-tile-loaded"); L3(!!(gl || img), gl ? "OpenFreeMap" : img ? "OpenStreetMap" : ""); }, 10500);
+setTimeout(() => L3(!!(baseName() === "OpenFreeMap" || document.querySelector("img.leaflet-tile-loaded")), baseName()), 11000);
 route(DEFAULT_PICKUP, drop).then((r) => { map.setRoutes(null, r.path); L4(r.real, r.km.toFixed(1) + " km"); });
 search("kottakkal", STAND).then((l) => L5(l.length > 0, l[0]?.n));
 </script>

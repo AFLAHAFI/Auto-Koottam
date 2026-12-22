@@ -24,21 +24,30 @@ export function autoIconHtml(deg = 0, label = "", glow = false) {
 const autoIcon = (deg, label, glow) => L.divIcon({ className: "", html: autoIconHtml(deg, label, glow), iconSize: [40, 40], iconAnchor: [20, 24] });
 const pin = (cls, txt) => L.divIcon({ className: "", html: `<div class="pin ${cls}"><span>${txt}</span></div>`, iconSize: [30, 40], iconAnchor: [15, 38] });
 
+let base = "";
+export const baseName = () => base;
 function baseMap(map) {
   let gl = null, done = false;
-  const plain = () => { if (done) return; done = true; try { gl && gl.remove(); } catch (e) { /* already gone */ } L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19 }).addTo(map); };
+  const plain = (why) => {
+    if (done) return; done = true; base = "OpenStreetMap (" + why + ")";
+    try { gl && gl.remove(); } catch (e) { /* it never started */ }
+    // A half-started layer must not keep listening, or every zoom fails.
+    if (gl) { map.off(gl.getEvents(), gl); delete map._layers[L.stamp(gl)]; gl._container?.remove(); }
+    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19 }).addTo(map);
+  };
   try {
-    gl = L.maplibreGL({ style: STYLE, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © OpenMapTiles ' + ATTR }).addTo(map);
+    gl = L.maplibreGL({ style: STYLE, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © OpenMapTiles ' + ATTR });
+    gl.addTo(map);
     const m = gl.getMaplibreMap();
     m.on("style.load", () => {
-      done = true;
+      if (done) return; done = true; base = "OpenFreeMap";
       // English place names only: the map engine cannot join Malayalam letters correctly.
       for (const l of m.getStyle().layers) {
         if (l.type === "symbol" && JSON.stringify(l.layout?.["text-field"] || "").includes("name")) m.setLayoutProperty(l.id, "text-field", ["coalesce", ["get", "name:en"], ["get", "name:latin"], ["get", "name"]]);
       }
     });
-    setTimeout(plain, 9000);
-  } catch (e) { plain(); }
+    setTimeout(() => plain("map server slow"), 9000);
+  } catch (e) { plain(String(e?.message || e).slice(0, 80)); }
 }
 
 export function createMap(el, { onTap } = {}) {

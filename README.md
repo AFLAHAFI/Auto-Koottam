@@ -26,6 +26,8 @@ Kerala only. Data: OpenStreetMap. Drawing: MapLibre with OpenFreeMap tiles. Sear
 
 Import this repo, choose the preset **Other**, leave the build command empty, and deploy.
 
+Open `/check` before a demo. It tests the database, live updates, map, route and search.
+
 ## Change a stand code
 
 Run this in the Supabase SQL editor. Codes are stored only as hashes. Do not write them in this repo.

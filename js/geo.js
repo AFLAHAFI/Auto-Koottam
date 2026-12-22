@@ -1,6 +1,7 @@
 // Routing (OSRM), place search (Photon) and route helpers.
 const OSRM = "https://router.project-osrm.org/route/v1/driving/";
 const PHOTON = "https://photon.komoot.io/api/";
+const NOMINATIM = "https://nominatim.openstreetmap.org/search"; // used only when Photon is down
 
 export function haversineKm(a, b) {
   const R = 6371, t = Math.PI / 180;
@@ -33,18 +34,32 @@ export async function route(a, b) {
   }
 }
 
+// OpenStreetMap public search: at most one call a second is allowed.
+let lastNom = 0;
+async function searchBackup(q) {
+  if (Date.now() - lastNom < 1100) await new Promise((r) => setTimeout(r, 1100));
+  lastNom = Date.now();
+  const p = new URLSearchParams({ q, format: "json", limit: "6", countrycodes: "in", viewbox: "74.8,12.8,77.5,8.2", bounded: "1", "accept-language": "en" });
+  try {
+    const j = await (await fetch(`${NOMINATIM}?${p}`)).json();
+    return j.map((x) => { const [n, ...rest] = x.display_name.split(", "); return { lat: +x.lat, lng: +x.lon, n, full: rest.slice(0, 3).join(", ") }; });
+  } catch (e) { return []; }
+}
+
 // Search places in Kerala, nearest to the given point first.
 export async function search(q, near) {
   const p = new URLSearchParams({ q, limit: "8", lang: "en", lat: near.lat, lon: near.lng, bbox: "74.8,8.2,77.5,12.8" });
   try {
-    const r = await fetch(`${PHOTON}?${p}`);
-    if (!r.ok) return [];
+    const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 4000);
+    const r = await fetch(`${PHOTON}?${p}`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!r.ok) throw new Error("search " + r.status);
     const j = await r.json(), seen = new Set();
     return j.features.filter((f) => f.properties.state === "Kerala" && (f.properties.name || f.properties.street)).map((f) => {
       const a = f.properties, n = a.name || a.street;
       return { lat: f.geometry.coordinates[1], lng: f.geometry.coordinates[0], n, full: [a.street, a.locality, a.city, a.county, a.district].filter((x, i, l) => x && x !== n && l.indexOf(x) === i).slice(0, 3).join(", ") || "Kerala" };
     }).filter((x) => { const k = x.n + "|" + x.lat.toFixed(2) + x.lng.toFixed(2); return !seen.has(k) && seen.add(k); });
-  } catch (e) { return []; }
+  } catch (e) { return searchBackup(q); }
 }
 
 // Point along a path at fraction f (0..1), plus heading in degrees.
