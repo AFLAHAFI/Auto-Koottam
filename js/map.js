@@ -3,6 +3,7 @@
 // Leaflet map with the stand, queue autos, pickup, drop, route and the moving auto.
 /* global L */
 import { STAND } from "./data.js";
+import { t } from "./lang.js";
 
 const STYLE = "https://tiles.openfreemap.org/styles/liberty";
 const KERALA = [[8.0, 74.6], [13.0, 77.7]];
@@ -58,13 +59,17 @@ export function createMap(el, { onTap } = {}) {
   L.control.zoom({ position: "bottomright" }).addTo(map);
 
   let stand = STAND;
-  const standM = L.marker([STAND.lat, STAND.lng], { icon: L.divIcon({ className: "", html: '<div class="stand-pin">STAND</div>', iconSize: [60, 22], iconAnchor: [30, -6] }), interactive: false }).addTo(map);
+  const standM = L.marker([STAND.lat, STAND.lng], { icon: L.divIcon({ className: "", html: '<div class="stand-pin"></div>', iconSize: [76, 22], iconAnchor: [38, -6] }), interactive: false }).addTo(map);
+  const names = () => {
+    const s = standM.getElement()?.querySelector(".stand-pin"); if (s) s.textContent = t("STAND", "സ്റ്റാൻഡ്");
+    for (const [m, x] of [[pickM, t("You", "നിങ്ങൾ")], [dropM, t("Drop", "ഇറങ്ങാൻ")]]) { const e = m?.getElement()?.querySelector("span"); if (e) e.textContent = x; }
+  };
   const queueLayer = L.layerGroup().addTo(map);
   let pickM = null, dropM = null, line = null, line2 = null, mover = null, meM = null, lastFitKey = "", lastPts = [];
   const doFit = () => {
     if (!el.clientWidth) return;
-    if (lastPts.length > 1) map.fitBounds(lastPts, { paddingTopLeft: [60, 76], paddingBottomRight: [50, 56], maxZoom: 16 });
-    else if (lastPts.length === 1) map.setView(lastPts[0], 15);
+    if (lastPts.length > 1) map.fitBounds(lastPts, { paddingTopLeft: [72, 84], paddingBottomRight: [84, 58], maxZoom: 16, animate: false });
+    else if (lastPts.length === 1) map.setView(lastPts[0], 15, { animate: false });
   };
 
   // The bottom panel changes height, so the map must follow its new size.
@@ -73,8 +78,9 @@ export function createMap(el, { onTap } = {}) {
 
   if (onTap) map.on("click", (e) => onTap({ lat: e.latlng.lat, lng: e.latlng.lng }));
 
+  names();
   return {
-    map,
+    map, names,
     invalidate() { setTimeout(() => { map.invalidateSize(); doFit(); }, 80); },
     setStand(p) {
       if (p.lat === stand.lat && p.lng === stand.lng) return;
@@ -90,13 +96,15 @@ export function createMap(el, { onTap } = {}) {
     },
     setPick(p) {
       if (!p) { pickM && pickM.remove(); pickM = null; return; }
-      if (!pickM) pickM = L.marker([p.lat, p.lng], { icon: pin("pick", "You") }).addTo(map);
+      if (!pickM) pickM = L.marker([p.lat, p.lng], { icon: pin("pick", "") }).addTo(map);
       else pickM.setLatLng([p.lat, p.lng]);
+      names();
     },
     setDrop(p) {
       if (!p) { dropM && dropM.remove(); dropM = null; return; }
-      if (!dropM) dropM = L.marker([p.lat, p.lng], { icon: pin("drop", "Drop") }).addTo(map);
+      if (!dropM) dropM = L.marker([p.lat, p.lng], { icon: pin("drop", "") }).addTo(map);
       else dropM.setLatLng([p.lat, p.lng]);
+      names();
     },
     setMe(p) {
       if (!p) return;
@@ -124,7 +132,7 @@ export function createMap(el, { onTap } = {}) {
     fit(points, key) {
       if (key && key === lastFitKey) return;
       lastFitKey = key || "";
-      lastPts = points.filter(Boolean).map((p) => [p.lat, p.lng]);
+      lastPts = points.filter(Boolean).map((p) => (Array.isArray(p) ? p : [p.lat, p.lng]));
       doFit();
     },
   };

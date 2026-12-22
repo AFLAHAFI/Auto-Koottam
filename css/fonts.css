@@ -1,0 +1,9 @@
+/* Fonts are kept in the app, so Malayalam letters join correctly on every device. */
+@font-face { font-family: Inter; font-weight: 400; font-display: swap; src: url(../vendor/fonts/inter-latin-400-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: Inter; font-weight: 500 600; font-display: swap; src: url(../vendor/fonts/inter-latin-600-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: Inter; font-weight: 700 800; font-display: swap; src: url(../vendor/fonts/inter-latin-700-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+@font-face { font-family: "Noto Malayalam"; font-weight: 400 500; font-display: swap; src: url(../vendor/fonts/noto-sans-malayalam-malayalam-400-normal.woff2) format("woff2"); unicode-range: U+0D00-0D7F, U+200C-200D, U+20B9, U+25CC; }
+@font-face { font-family: "Noto Malayalam"; font-weight: 600 800; font-display: swap; src: url(../vendor/fonts/noto-sans-malayalam-malayalam-700-normal.woff2) format("woff2"); unicode-range: U+0D00-0D7F, U+200C-200D, U+20B9, U+25CC; }
+@font-face { font-family: "Baloo Chettan 2"; font-weight: 600 800; font-display: swap; src: url(../vendor/fonts/baloo-chettan-2-latin-800-normal.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2013-2026; }
+/* Only the rupee sign comes from this file; its Malayalam letters do not join well. */
+@font-face { font-family: "Baloo Chettan 2"; font-weight: 600 800; font-display: swap; src: url(../vendor/fonts/baloo-chettan-2-malayalam-800-normal.woff2) format("woff2"); unicode-range: U+20B9; }

@@ -8,15 +8,29 @@ A working demo of a driver-owned auto stand. Passenger, driver and committee use
 2. The committee approves a new driver.
 3. The driver switches duty ON and joins the end of the queue. The server decides the order.
 4. A passenger books. The request goes to #1 for 20 seconds, then to the next driver.
-5. The driver taps Accept, Arrived, Start, Reached, then Got cash or Got UPI. The app only records the payment.
+5. The driver taps Accept, Arrived, Start, Reached, then Got cash or UPI QR.
 6. Back at the stand, the driver switches ON again and joins the end.
 
 Fare: Rs 30 up to 1.5 km, then Rs 15 per km. The server calculates it.
 
+## Stands
+
+42 stands are listed: Malappuram towns and at least one place in every district. Each stand has its own queue, committee, fee vote and records. Railway and KSRTC stand places come from Wikipedia and OpenStreetMap. Town stands use the town centre and are marked "approximate". This is not a full list of Kerala stands.
+
+"Camp college stand" has no place until a committee member stands there and presses **Set the stand here**. A committee can move any stand from Settings.
+
+## UPI payment
+
+The driver saves a UPI ID in Account. After the ride, **UPI - show QR** shows a QR with the driver's UPI ID and the exact fare on both phones. The passenger pays with any UPI app, straight to the driver. The app does not hold money and cannot see the bank, so the driver checks the UPI app and presses **Money received**.
+
+## Languages
+
+Malayalam and English. The button at the top right changes the language. Text is in `js/app.js` as `t("English", "Malayalam")`; server messages are in `js/lang.js`.
+
 ## Files
 
-- `js/app.js`: all screens. `js/config.js`: Supabase address and public key.
-- `supabase/schema.sql`: database tables and rules. Tables are private; the site can call only `ak_join`, `ak_state` and `ak_act`.
+- `js/app.js`: all screens. `js/lang.js`: languages. `js/config.js`: Supabase address and public key.
+- `supabase/schema.sql`, then `supabase/2_stands.sql`: database tables and rules. Tables are private; the site can call only `ak_join`, `ak_stands`, `ak_state` and `ak_act`.
 
 ## Map
 
@@ -36,10 +50,11 @@ Run this in the Supabase SQL editor. Codes are stored only as hashes. Do not wri
 update app.stand set driver_code = extensions.crypt('NEW-CODE', extensions.gen_salt('bf', 8)) where id = 1;
 ```
 
-Use `passenger_code` or `committee_code` for the other roles.
+Use `passenger_code` or `committee_code` for the other roles. The codes on stand 1 open every stand.
 
 ## Limits
 
 - Anyone with the driver code who knows a driver's name and auto number can sign in as that driver. Real use needs a phone check.
+- Any passenger, driver or committee code works at every stand. Real use needs a separate code for each stand.
 - Location comes from the driver's own phone, so it can be faked.
 - Free Supabase projects pause after a period without use. Open the dashboard and restore it before a demo.

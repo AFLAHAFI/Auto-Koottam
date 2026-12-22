@@ -304,6 +304,6 @@ export function createAuto3D(canvas, opts = {}) {
     setSticker(st, pl) { setText(st, pl); start(); },
     drive(on) { driving = !!on; start(); },
     bounce() { bounceT = 1.2; start(); },
-    dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); document.removeEventListener("visibilitychange", onVis); pmrem.dispose(); renderer.dispose(); },
+    dispose() { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); document.removeEventListener("visibilitychange", onVis); pmrem.dispose(); renderer.dispose(); renderer.forceContextLoss(); },
   };
 }
