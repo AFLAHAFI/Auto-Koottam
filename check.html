@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Auto Koottam check</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css"><link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css"><link rel="stylesheet" href="css/live.css">
+</head>
+<body>
+<main class="screen" style="margin-top:12px"><div class="scr-head"><b>System check</b><span>Run before a demo</span></div>
+<div id="map" class="map" style="height:420px"></div>
+<div class="sheet"><div class="block" id="out"></div><p class="small">All lines must say OK. If one fails, check the internet and reload.</p><a class="btn yb wide" href="./">Open the app</a></div></main>
+<script src="vendor/leaflet/leaflet.js"></script><script src="vendor/maplibre/maplibre-gl.js"></script><script src="vendor/maplibre/leaflet-maplibre-gl.js"></script><script src="vendor/supabase.js"></script>
+<script type="module">
+import { createMap } from "./js/map.js";
+import { route, search } from "./js/geo.js";
+import { STAND, DEFAULT_PICKUP, PLACES } from "./js/data.js";
+import { SUPABASE_URL, SUPABASE_KEY } from "./js/config.js";
+const out = document.getElementById("out");
+const line = (n) => { const d = document.createElement("div"); d.className = "item"; d.innerHTML = `<b class="grow">${n}</b><span class="pill">…</span>`; out.append(d); return (ok, t) => { const p = d.lastChild; p.className = "pill " + (ok ? "g" : "r"); p.textContent = (ok ? "OK" : "Failed") + (t ? " · " + t : ""); }; };
+const L1 = line("Database"), L2 = line("Live updates"), L3 = line("Kerala map"), L4 = line("Road route"), L5 = line("Place search");
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } });
+// A wrong token must be refused: that proves the database answers.
+let t = performance.now();
+db.rpc("ak_state", { p_token: "check" }).then(({ data }) => L1(data?.error === "signed_out", Math.round(performance.now() - t) + " ms"));
+const c = db.channel("check", { config: { broadcast: { self: true } } }), t2 = setTimeout(() => L2(false, "3 s refresh still works"), 9000);
+c.on("broadcast", { event: "x" }, () => { clearTimeout(t2); L2(true); }).subscribe((s) => { if (s === "SUBSCRIBED") c.send({ type: "broadcast", event: "x", payload: {} }); });
+const map = createMap(document.getElementById("map")), drop = PLACES[0];
+map.setQueue(3); map.setPick(DEFAULT_PICKUP); map.setDrop(drop); map.fit([STAND, DEFAULT_PICKUP, drop], "c");
+setTimeout(() => { const gl = document.querySelector(".leaflet-gl-layer canvas, canvas.maplibregl-canvas"), img = document.querySelector("img.leaflet-tile-loaded"); L3(!!(gl || img), gl ? "OpenFreeMap" : img ? "OpenStreetMap" : ""); }, 10500);
+route(DEFAULT_PICKUP, drop).then((r) => { map.setRoutes(null, r.path); L4(r.real, r.km.toFixed(1) + " km"); });
+search("kottakkal", STAND).then((l) => L5(l.length > 0, l[0]?.n));
+</script>
+</body>
+</html>
