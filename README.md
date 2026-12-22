@@ -10,6 +10,10 @@ A working demo of a driver-owned auto stand. Passenger, driver and committee use
 
 Account > **Add another login** keeps up to 6 logins on one phone. Only the open login gets ride requests.
 
+## Choices on each phone
+
+Bigger letters, colours, reading rides aloud, the family number for SOS and recent places are kept only on that phone. The feedback form address is in `js/config.js`.
+
 ## How a ride works
 
 1. Everyone joins with a name and a stand code. Each role has its own code.

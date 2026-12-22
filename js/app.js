@@ -3,7 +3,7 @@ import { route, search, townSearch, along, gmapsLink, haversineKm } from "./geo.
 import { createMap } from "./map.js";
 import { t, getLang, setLang, paint, serverText } from "./lang.js";
 import { createDemo } from "./demo.js";
-import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
+import { SUPABASE_URL, SUPABASE_KEY, FEEDBACK_URL } from "./config.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -77,6 +77,61 @@ let STANDS = [];
 const sName = (s) => (s ? t(s.name, s.ml) : "");
 const FIXED = { [DEFAULT_PICKUP.label]: "അങ്ങാടിപ്പുറം ജംഗ്ഷനു സമീപം", "Near the stand": "സ്റ്റാൻഡിനു സമീപം", "Point on map": "മാപ്പിലെ സ്ഥലം", "Your location": "നിങ്ങളുടെ ലൊക്കേഷൻ" };
 const place = (l) => t(l, PLACES.find((p) => p.n === l)?.ml || FIXED[l]);
+
+/* ---------- choices kept on this phone ---------- */
+const PREFS = "auto-koottam-prefs";
+let prefs = {}; try { prefs = JSON.parse(store.get(PREFS)) || {}; } catch (e) { /* start empty */ }
+function pref(k, v) { prefs[k] = v; store.set(PREFS, JSON.stringify(prefs)); looks(); }
+function looks() { const h = document.documentElement; h.toggleAttribute("data-big", !!prefs.big); if (prefs.theme) h.dataset.theme = prefs.theme; else delete h.dataset.theme; }
+looks();
+const toggle = (k, on, en, ml, en2, ml2) => `<div class="block toggle"><input type="checkbox" id="t-${k}" data-a="${k}" ${on ? "checked" : ""}><label for="t-${k}" class="grow">${t(en, ml)}<span class="small">${t(en2, ml2)}</span></label></div>`;
+const feedHtml = () => `<a class="btn gb wide" target="_blank" rel="noopener" href="${FEEDBACK_URL}">${t("Give feedback", "അഭിപ്രായം അറിയിക്കുക")}</a>`;
+let installer = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installer = e; });
+const installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+async function install() {
+  if (installer) { const x = installer; installer = null; return x.prompt(); }
+  modal(t("Put the app on your home screen", "ആപ്പ് ഹോം സ്ക്രീനിൽ വെക്കുക"), `<p>${t("Android: Chrome menu ⋮, then Add to Home screen.", "Android: Chrome മെനു ⋮, ശേഷം Add to Home screen.")}</p><p>${t("iPhone: Share button in Safari, then Add to Home Screen.", "iPhone: Safari-യിലെ Share ബട്ടൺ, ശേഷം Add to Home Screen.")}</p>`);
+}
+const choicesHtml = () => `${toggle("big", prefs.big, "Bigger letters and buttons", "വലിയ അക്ഷരവും ബട്ടണും", "Easier to read", "വായിക്കാൻ എളുപ്പം")}
+  <button class="btn gb wide" data-a="theme">${t("Colours: ", "നിറം: ")}${{ dark: t("dark", "ഇരുണ്ടത്"), light: t("light", "വെളുത്തത്") }[prefs.theme] || t("same as phone", "ഫോണിലെ പോലെ")}</button>
+  ${installed() ? "" : `<button class="btn gb wide" data-a="install">${t("Put on home screen", "ഹോം സ്ക്രീനിൽ വെക്കുക")}</button>`}${feedHtml()}`;
+// The family number never leaves this phone.
+const homeHtml = () => `<div class="block row"><div class="grow"><span class="lbl">${t("Family number for SOS", "SOS-നുള്ള വീട്ടിലെ നമ്പർ")}</span><b>${prefs.home ? esc(prefs.home) : t("Not added", "ചേർത്തിട്ടില്ല")}</b><span class="small">${t("Kept only on this phone.", "ഈ ഫോണിൽ മാത്രം സൂക്ഷിക്കും.")}</span></div><button class="btn sm gb" data-a="homeno">${prefs.home ? t("Change", "മാറ്റുക") : t("Add", "ചേർക്കുക")}</button></div>`;
+const askHome = () => modal(t("Family number", "വീട്ടിലെ നമ്പർ"), `<label class="lbl" for="hno">${t("10-digit mobile number. Leave empty to remove.", "10 അക്ക മൊബൈൽ നമ്പർ. ഒഴിവാക്കാൻ ശൂന്യമാക്കുക.")}</label><input id="hno" inputmode="numeric" maxlength="14" value="${esc(prefs.home || "")}">`, () => {
+  const n = $("hno").value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+  if (n && !/^[6-9]\d{9}$/.test(n)) return t("Write a 10-digit mobile number", "10 അക്ക മൊബൈൽ നമ്പർ എഴുതുക");
+  pref("home", n); sheetKey = ""; show();
+}, t("Save", "സേവ് ചെയ്യുക"));
+const sosHome = (r) => (prefs.home && r ? `<p><a class="btn kb wide" href="tel:+91${prefs.home}">${t("Call home", "വീട്ടിലേക്ക് വിളിക്കുക")}</a></p><p><a class="btn gb wide" target="_blank" rel="noopener" href="https://wa.me/91${prefs.home}?text=${encodeURIComponent("SOS! " + tripText(r))}">${t("Send my trip on WhatsApp", "യാത്രാ വിവരം WhatsApp-ൽ അയക്കുക")}</a></p>` : "");
+function tripText(r) {
+  const p = r.pos || r.pick, at = `https://www.google.com/maps?q=${p.lat},${p.lng}`;
+  return `${t(`I am in an auto to ${r.dest.label}. Driver ${r.driver.name}, auto ${r.driver.auto}. Fare ${rupee(r.fare)}. (Auto Koottam test)`, `ഞാൻ ഓട്ടോയിൽ ${place(r.dest.label)} ലേക്ക് പോകുന്നു. ഡ്രൈവർ ${r.driver.name}, വണ്ടി ${r.driver.auto}. നിരക്ക് ${rupee(r.fare)}. (Auto Koottam പരീക്ഷണം)`)}\n${r.pos ? t("Now at: ", "ഇപ്പോൾ: ") : t("Started from: ", "കയറിയ സ്ഥലം: ")}${at}`;
+}
+async function shareText(text) { try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast(t("Copied", "പകർത്തി")); } } catch (x) { /* closed by the user */ } }
+const billText = (r) => `Auto Koottam${demo ? " (DEMO)" : ""}\n${place(r.pick.label)} → ${place(r.dest.label)}\n${km1(r.km)} · ${rupee(r.fare)} · ${paidBy(r.payBy)}\n${t("Driver", "ഡ്രൈവർ")}: ${r.driver.name}, ${r.driver.auto}\n${when(now())}`;
+
+/* places booked before, only on this phone */
+const REC = "auto-koottam-recent";
+let recent = []; try { recent = JSON.parse(store.get(REC)) || []; } catch (e) { /* start empty */ }
+function keepPlace(d) {
+  if (demo || FIXED[d.label] || PLACES.some((p) => p.n === d.label)) return;
+  recent = [{ n: d.label, lat: d.lat, lng: d.lng }, ...recent.filter((x) => x.n !== d.label)].slice(0, 4); store.set(REC, JSON.stringify(recent));
+}
+
+/* a ride request rings until the driver answers */
+let ring = 0;
+const asking = () => S?.me.role === "driver" && S.ride?.stage === "offer";
+function alarm() {
+  if (asking() && !ring) ring = setInterval(() => { if (asking()) { beep([880, 1320, 880, 1320], "sine"); navigator.vibrate?.([200, 100, 200]); } }, 2600);
+  else if (!asking() && ring) { clearInterval(ring); ring = 0; }
+}
+function sayRide(r) {
+  const sp = window.speechSynthesis; if (!prefs.say || !sp || !window.SpeechSynthesisUtterance) return;
+  const ml = sp.getVoices().find((v) => v.lang.replace("_", "-").toLowerCase().startsWith("ml"));
+  const u = new SpeechSynthesisUtterance(ml ? `പുതിയ യാത്ര. ${PLACES.find((p) => p.n === r.dest.label)?.ml || FIXED[r.dest.label] || r.dest.label}. ${Math.round(r.fare)} രൂപ.` : `New ride. ${r.dest.label}. ${Math.round(r.fare)} rupees.`);
+  u.lang = ml ? ml.lang : "en-IN"; if (ml) u.voice = ml; sp.cancel(); sp.speak(u);
+}
 
 /* ---------- server ---------- */
 let S = null, skew = 0, loading = false, again = false, fails = 0;
@@ -242,7 +297,7 @@ function render(prev) {
   map?.setStand(me.role === "passenger" ? (S.ride?.from || pStand()) : S.stand);
   if (me.role === "driver" && S.ride?.stage === "offer" && prev?.ride?.id !== S.ride.id) tab = "home";
   if (me.role === "committee" && prev && openSos(S) > openSos(prev)) tab = "home";
-  show(); sounds(prev);
+  show(); sounds(prev); alarm();
 }
 const ICON = {
   home: "M12 3 3 10.5V21h6v-6h6v6h6V10.5z", trips: "M6 2h12v20l-3-2-3 2-3-2-3 2zm3 5v2h6V7zm0 4v2h6v-2z", me: "M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-5 0-9 2.5-9 6v2h18v-2c0-3.5-4-6-9-6Z",
@@ -268,7 +323,7 @@ function draw(html) { if (html === sheetKey) return false; sheetKey = html; $("s
 function sounds(prev) {
   if (!prev || prev === S) return;
   const a = prev.ride, b = S.ride;
-  if (S.me.role === "driver" && b?.stage === "offer" && a?.id !== b.id) { beep([880, 1320, 880, 1320], "sine"); navigator.vibrate?.([200, 100, 200]); }
+  if (S.me.role === "driver" && b?.stage === "offer" && a?.id !== b.id) { beep([880, 1320, 880, 1320], "sine"); navigator.vibrate?.([200, 100, 200]); sayRide(b); }
   if (S.me.role === "driver" && b?.claimed && !a?.claimed) beep([660, 880], "sine");
   if (S.me.role === "passenger" && b?.stage === "arrived" && a?.stage === "coming") { beep([440, 440], "square"); map?.bounceMover(); ride3D?.bounce(); }
   if (S.me.role === "passenger" && b?.upi && !a?.upi) $("sheet").scrollTop = 0;
@@ -287,7 +342,7 @@ const tripsHtml = () => `<h2 class="ttl">${S.me.role === "driver" ? t("Earnings"
     <div class="row" style="margin-top:6px">${r.stage === "paid" ? `<span class="pill g">${paidBy(r.payBy)}</span>${r.rating ? `<span class="pill">${r.rating} ★</span>` : ""}` : `<span class="pill r">${t("Cancelled", "റദ്ദാക്കി")}</span>`}</div></div>`).join("") || `<div class="block empty"><p class="status">${t("No trips yet", "യാത്രകൾ ഇല്ല")}</p><p class="small">${t("Finished rides show here.", "പൂർത്തിയായ യാത്രകൾ ഇവിടെ കാണാം.")}</p></div>`}`;
 const accountHtml = () => `<div class="block driver-row"><div class="av">${esc(S.me.name[0])}</div><div class="grow"><b class="h">${esc(S.me.name)}</b><span class="small">${{ passenger: t("Passenger", "യാത്രക്കാർ"), driver: t("Driver", "ഡ്രൈവർ") + " · " + esc(S.me.auto), committee: t("Stand committee", "സ്റ്റാൻഡ് കമ്മിറ്റി") }[S.me.role]}</span></div></div>`;
 const standHtml = (s) => `<div class="block row"><div class="grow"><span class="lbl">${t("Auto stand", "ഓട്ടോ സ്റ്റാൻഡ്")}</span><b>${esc(sName(s))}</b>${s.approx ? `<span class="small">${t("Town centre, approximate place", "ടൗൺ സെന്റർ, ഏകദേശ സ്ഥാനം")}</span>` : ""}</div><button class="btn sm gb" data-a="stands">${t("Change", "മാറ്റുക")}</button></div>`;
-const footHtml = () => `<button class="btn gb wide" data-a="lang">${getLang() === "ml" ? "Change to English" : "മലയാളത്തിലേക്ക് മാറ്റുക"}</button>
+const footHtml = () => `${choicesHtml()}<button class="btn gb wide" data-a="lang">${getLang() === "ml" ? "Change to English" : "മലയാളത്തിലേക്ക് മാറ്റുക"}</button>
   <div class="block"><b>${t("About this app", "ഈ ആപ്പിനെക്കുറിച്ച്")}</b><p class="small">${t("Student prototype by Aflah, AKM HSS Kottoor. Invited testers only. We store your name and the places you pick. The committee can delete them.", "AKM HSS കോട്ടൂരിലെ അഫ്‌ലഹിന്റെ വിദ്യാർത്ഥി പ്രോട്ടോടൈപ്പ്. ക്ഷണിച്ചവർക്കു മാത്രം. നിങ്ങളുടെ പേരും തിരഞ്ഞെടുത്ത സ്ഥലങ്ങളും സൂക്ഷിക്കും. കമ്മിറ്റിക്ക് അവ മായ്ക്കാം.")}</p><p class="small">Map: OpenStreetMap, OpenFreeMap, MapLibre. Routes: OSRM. Search: Photon. Towns: GeoNames.</p></div>
   <button class="btn gb wide" data-a="leave">${demo ? t("Close the demo", "ഡെമോ അടയ്ക്കുക") : t("Leave the stand", "പുറത്തുപോകുക")}</button>`;
 const accTitle = () => `<h2 class="ttl">${t("Account", "അക്കൗണ്ട്")}</h2>`;
@@ -327,13 +382,13 @@ const searchHtml = () => `
     <div class="search"><input id="dest" autocomplete="off" enterkeyhint="search" placeholder="${t("Search a place", "സ്ഥലം തിരയുക")}">
       <button class="btn kb mic" data-a="voice" id="voice" aria-label="${t("Speak in Malayalam", "മലയാളത്തിൽ പറയുക")}"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-2.1A7 7 0 0 0 19 12h-2Z"/></svg></button></div>
     <ul id="results" class="results" hidden></ul>
-    <div class="chips">${PLACES.map((p) => `<button class="chip" data-place="${p.id}">${esc(t(p.n, p.ml))}</button>`).join("")}</div>
+    <div class="chips">${PLACES.map((p) => `<button class="chip" data-place="${p.id}">${esc(t(p.n, p.ml))}</button>`).join("")}${recent.map((p, i) => `<button class="chip" data-rec="${i}">↺ ${esc(place(p.n))}</button>`).join("")}</div>
     <p class="small" id="voiceMsg"></p><p class="small">${t("Pickup", "കയറുന്ന സ്ഥലം")}: <b id="pickLbl"></b></p>
   </div><div id="pFare" class="block" hidden></div><div id="pStandBox"></div>`;
 
 function renderPassenger() {
   const r = S.ride;
-  if (tab !== "home") { if (draw(tab === "trips" ? tripsHtml() : `${accTitle()}${accountHtml()}${r ? "" : standHtml(pStand())}${loginsHtml()}${footHtml()}`)) { ride3D?.dispose(); ride3D = null; } return; }
+  if (tab !== "home") { if (draw(tab === "trips" ? tripsHtml() : `${accTitle()}${accountHtml()}${r ? "" : standHtml(pStand())}${homeHtml()}${loginsHtml()}${footHtml()}`)) { ride3D?.dispose(); ride3D = null; } return; }
   map?.setQueue(r ? S.free : frees(pStand().id));
   if (!r) {
     if (!P.moved) homePick();
@@ -355,7 +410,8 @@ function renderPassenger() {
     ${taken ? `<div class="driver-row"><div class="av">${esc(d.name[0])}</div><div class="grow"><b>${nm}</b><span class="small">${d.stars ? d.stars + " ★" : t("New driver", "പുതിയ ഡ്രൈവർ")}${d.sticker ? ` · “${esc(d.sticker)}”` : ""}</span></div><span class="plate">${esc(d.auto)}</span></div>` : ""}
     ${r.upi ? "" : `<div class="fare-mini"><span>${rupee(r.fare)}</span><span class="small">${km1(r.km)} · ${t("meter fare, no commission", "മീറ്റർ നിരക്ക്, കമ്മീഷൻ ഇല്ല")}</span></div>`}
     ${r.stage === "paid" ? `<p class="lbl">${t("Rate your ride", "യാത്ര എങ്ങനെയുണ്ടായിരുന്നു?")}</p><div class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="star${r.rating >= n ? " on" : ""}" data-star="${n}" aria-label="${n} ★">★</button>`).join("")}</div>
-      <button class="btn gb wide" data-a="report" ${r.reported ? "disabled" : ""}>${r.reported ? t("Sent to the committee", "കമ്മിറ്റിക്ക് അയച്ചു") : t("Report refusal or overcharge", "പരാതി: യാത്ര നിരസിച്ചു / അധിക നിരക്ക്")}</button>` : ""}
+      <button class="btn gb wide" data-a="report" ${r.reported ? "disabled" : ""}>${r.reported ? t("Sent to the committee", "കമ്മിറ്റിക്ക് അയച്ചു") : t("Report refusal or overcharge", "പരാതി: യാത്ര നിരസിച്ചു / അധിക നിരക്ക്")}</button>
+      <div class="row"><button class="btn gb grow" data-a="bill">${t("Share the bill", "ബിൽ പങ്കിടുക")}</button>${feedHtml().replace("wide", "grow")}</div>` : ""}
     ${["paid", "none"].includes(r.stage) ? `<button class="btn yb wide big" data-a="close">${r.stage === "paid" ? t("Book another ride", "മറ്റൊരു യാത്ര") : t("Try again", "വീണ്ടും ശ്രമിക്കുക")}</button>` : ""}
     <div class="row acts">${see ? `<button class="btn sos grow" data-a="sos">SOS</button><button class="btn gb grow" data-a="share">${t("Share trip", "പങ്കിടുക")}</button>` : ""}
     ${["offer", "coming", "arrived"].includes(r.stage) ? `<button class="btn gb grow" data-a="cancel">${t("Cancel", "റദ്ദാക്കുക")}</button>` : ""}</div>`;
@@ -429,6 +485,7 @@ function renderFare() {
     <div class="fare"><div><span class="lbl">${t("Meter fare, before you ride", "യാത്രയ്ക്കു മുമ്പേ മീറ്റർ നിരക്ക്")}</span><div class="price">${rupee(fareFor(P.plan.km))}</div>
       <span class="small">${km1(P.plan.km)} · ${t(`about ${P.plan.min} min`, `ഏകദേശം ${P.plan.min} മിനിറ്റ്`)}${P.plan.real ? "" : t(" (estimate)", " (ഏകദേശം)")}</span></div>
       <div class="badges"><span class="pill">${t("No surge", "അധിക നിരക്കില്ല")}</span><span class="pill g">${t("Full fare to driver", "മുഴുവൻ തുകയും ഡ്രൈവർക്ക്")}</span></div></div>
+    <details class="how"><summary>${t("How is this counted?", "ഇത് എങ്ങനെ കണക്കാക്കി?")}</summary><p class="small">${P.plan.km <= APP.minKm ? t(`Minimum fare up to ${APP.minKm} km: ₹${APP.minFare}`, `${APP.minKm} കി.മീ. വരെ കുറഞ്ഞ നിരക്ക്: ₹${APP.minFare}`) : t(`₹${APP.minFare} for the first ${APP.minKm} km + ${(P.plan.km - APP.minKm).toFixed(2)} km × ₹${APP.perKm}`, `ആദ്യ ${APP.minKm} കി.മീ. ₹${APP.minFare} + ${(P.plan.km - APP.minKm).toFixed(2)} കി.മീ. × ₹${APP.perKm}`)}</p></details>
     <button class="btn yb wide big${P.booking ? " wait" : ""}" data-a="book" ${can ? "" : "disabled"}>${P.booking ? t("Booking…", "ബുക്ക് ചെയ്യുന്നു…") : tooFar ? t("Stand is too far", "സ്റ്റാൻഡ് ദൂരെയാണ്") : free ? t("Book auto", "ഓട്ടോ ബുക്ക് ചെയ്യുക") : t("No auto free now", "ഇപ്പോൾ ഓട്ടോ ഇല്ല")}</button>`);
 }
 const thin = (path) => { const n = Math.ceil(path.length / 150); return path.filter((_, i) => i % n === 0 || i === path.length - 1).map((p) => p.map((v) => +v.toFixed(5))); };
@@ -438,7 +495,7 @@ async function book() {
   const a = await route(s, pick);
   const bad = P.drop !== drop ? " " : await send("book", { stand: s.id, pick, dest: drop, km: pl.km, pathPick: thin(a.path), pathTrip: thin(pl.path) });
   P.booking = false;
-  if (!bad) { P.drop = null; P.plan = null; P.stand = 0; } else { if (bad.trim()) toast(bad); renderFare(); }
+  if (!bad) { keepPlace(drop); P.drop = null; P.plan = null; P.stand = 0; } else { if (bad.trim()) toast(bad); renderFare(); }
 }
 let sT = 0, found = [];
 $("sheet").addEventListener("focusin", (e) => { if (e.target.id === "dest") { $("pSearch").classList.remove("has"); e.target.select(); } });
@@ -452,12 +509,12 @@ $("sheet").addEventListener("input", (e) => {
   const local = PLACES.filter((p) => (p.n + p.ml + p.keys.join(" ")).toLowerCase().includes(q.toLowerCase()));
   local.push(...STANDS.filter((s) => s.ready && ((s.ml || "") + s.name).toLowerCase().includes(q.toLowerCase()) && !local.some((l) => haversineKm(l, s) < 0.3)).map((s) => ({ n: s.name, ml: s.ml, lat: s.lat, lng: s.lng })).slice(0, 4));
   local.push(...townSearch(q, P.pick).filter((x) => !local.some((l) => haversineKm(l, x) < 2)));
-  const list = (l, last) => {
+  const list = (l, last, down) => {
     if (!$("results")) return; found = l.slice(0, 8); $("results").hidden = !found.length && !last;
-    $("results").innerHTML = found.map((r, i) => `<li><button data-r="${i}"><b>${esc(t(r.n, r.ml))}</b><span>${esc(r.ml ? t(r.ml, r.n) : r.full)}</span></button></li>`).join("") || `<li class="none">${t("Not found. Tap the place on the map.", "കണ്ടെത്തിയില്ല. മാപ്പിൽ സ്ഥലം തൊടുക.")}</li>`;
+    $("results").innerHTML = found.map((r, i) => `<li><button data-r="${i}"><b>${esc(t(r.n, r.ml))}</b><span>${esc(r.ml ? t(r.ml, r.n) : r.full)}</span></button></li>`).join("") || `<li class="none">${down ? t("Place search is not answering now. Tap the place on the map.", "സ്ഥലം തിരയൽ ഇപ്പോൾ പ്രവർത്തിക്കുന്നില്ല. മാപ്പിൽ സ്ഥലം തൊടുക.") : t("Not found. Tap the place on the map.", "കണ്ടെത്തിയില്ല. മാപ്പിൽ സ്ഥലം തൊടുക.")}</li>`;
   };
   list(local);
-  sT = setTimeout(async () => { const r = await search(q, P.pick); if ($("dest")?.value.trim() === q && !P.drop) list([...local, ...r.filter((x) => !local.some((l) => l.n.toLowerCase() === x.n.toLowerCase()))], true); }, 350);
+  sT = setTimeout(async () => { const x = await search(q, P.pick), r = x || []; if ($("dest")?.value.trim() === q && !P.drop) list([...local, ...r.filter((x) => !local.some((l) => l.n.toLowerCase() === x.n.toLowerCase()))], true, !x); }, 350);
 });
 function voice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, m = $("voiceMsg");
@@ -498,11 +555,11 @@ function renderDriver() {
   }
   if (tab === "queue") return void draw(`<h2 class="ttl">${t("Queue", "ക്യൂ")}</h2>${queueHtml()}`);
   if (tab === "trips") return void draw(tripsHtml());
-  if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${upiHtml(me)}${standHtml(S.stand)}${gpsHtml(me)}${pollHtml() || `<div class="block"><b>${t("App fee", "ആപ്പ് ഫീസ്")}</b><span class="small">${t(`₹${S.stand.fee} a month, the same for every driver. No commission on rides.`, `മാസം ₹${S.stand.fee}, എല്ലാവർക്കും ഒരുപോലെ. യാത്രയ്ക്ക് കമ്മീഷൻ ഇല്ല.`)}</span></div>`}${loginsHtml()}${footHtml()}`);
+  if (tab === "me") return void draw(`${accTitle()}${accountHtml()}${upiHtml(me)}${standHtml(S.stand)}${gpsHtml(me)}${toggle("say", prefs.say, "Read new rides aloud", "പുതിയ യാത്ര ഉറക്കെ വായിക്കുക", "In Malayalam if the phone has that voice", "ഫോണിൽ മലയാളം ശബ്ദം ഉണ്ടെങ്കിൽ മലയാളത്തിൽ")}${pollHtml() || `<div class="block"><b>${t("App fee", "ആപ്പ് ഫീസ്")}</b><span class="small">${t(`₹${S.stand.fee} a month, the same for every driver. No commission on rides.`, `മാസം ₹${S.stand.fee}, എല്ലാവർക്കും ഒരുപോലെ. യാത്രയ്ക്ക് കമ്മീഷൻ ഇല്ല.`)}</span></div>`}${loginsHtml()}${footHtml()}`);
   const pos = S.queue.findIndex((x) => x.id === me.id) + 1;
   let h = "";
   if (r?.stage === "offer") h = `<div class="block req">
-      <div class="row"><b class="h grow">${t("New ride", "പുതിയ യാത്ര")}</b><b class="h" id="tmr"></b></div>
+      <div class="row"><b class="h grow">${t("New ride", "പുതിയ യാത്ര")}</b><b class="h" id="tmr"></b></div><div class="cd" aria-hidden="true"><i id="cdb"></i></div>
       <p>${esc(r.passenger)}<br>${t("From", "തുടക്കം:")} <b>${esc(place(r.pick.label))}</b><br>${t("To", "ഇറങ്ങുന്നത്:")} <b>${esc(place(r.dest.label))}</b><br>${km1(r.km)} · <b>${rupee(r.fare)}</b>, ${t("all yours", "മുഴുവനും നിങ്ങൾക്ക്")}</p>
       <div class="row"><button class="btn yb grow huge" data-a="accept">${t("Accept", "സ്വീകരിക്കുക")}</button><button class="btn gb huge" data-a="skip">${t("Skip", "വേണ്ട")}</button></div></div>`;
   else if (r) {
@@ -577,10 +634,16 @@ async function moveStand(b) {
 $("sheet").addEventListener("click", async (e) => {
   const b = e.target.closest("button, input[type=checkbox]"); if (!b || b.disabled) return;
   if (b.dataset.place) return setDrop(PLACES.find((p) => p.id === b.dataset.place));
+  if (b.dataset.rec) return setDrop(recent[+b.dataset.rec]);
   if (b.dataset.r) return setDrop(found[+b.dataset.r]);
   if (b.dataset.star) return act("rate", { n: +b.dataset.star }, b);
   const a = b.dataset.a, id = b.dataset.id, user = b.dataset.u;
   if (!a) return;
+  if (a === "big" || a === "say") { pref(a, b.checked); if (a === "say" && b.checked) sayRide({ dest: { label: "Perinthalmanna Town" }, fare: 44 }); return; }
+  if (a === "theme") { pref("theme", { undefined: "light", "": "light", light: "dark", dark: "" }[prefs.theme]); return show(); }
+  if (a === "install") return install();
+  if (a === "homeno") return askHome();
+  if (a === "bill") return shareText(billText(S.ride));
   if (a === "voice") return voice();
   if (a === "leave") return leave();
   if (a === "addlogin") { clearScreen(); setToken(null); return showJoin(); }
@@ -589,15 +652,11 @@ $("sheet").addEventListener("click", async (e) => {
   if (a === "use") return pickStand(+id);
   if (a === "upiid") return askUpi();
   if (a === "here") return moveStand(b);
-  if (a === "share") {
-    const r = S.ride, text = t(`I am in an auto to ${r.dest.label}. Driver ${r.driver.name}, auto ${r.driver.auto}. Fare ${rupee(r.fare)}. (Auto Koottam test)`, `ഞാൻ ഓട്ടോയിൽ ${place(r.dest.label)} ലേക്ക് പോകുന്നു. ഡ്രൈവർ ${r.driver.name}, വണ്ടി ${r.driver.auto}. നിരക്ക് ${rupee(r.fare)}. (Auto Koottam പരീക്ഷണം)`);
-    try { if (navigator.share) await navigator.share({ text }); else { await navigator.clipboard.writeText(text); toast(t("Trip details copied", "യാത്രാ വിവരം പകർത്തി")); } } catch (x) { /* closed by the user */ }
-    return;
-  }
+  if (a === "share") return shareText(tripText(S.ride));
   if (a === "book") return P.booking || book();
   if (a === "cancel") return modal(t("Cancel this ride?", "ഈ യാത്ര റദ്ദാക്കണോ?"), `<p>${t("The driver will be told.", "ഡ്രൈവറെ അറിയിക്കും.")}</p>`, () => send("cancel"));
   if (a === "giveup") return modal(t("Give this ride away?", "ഈ യാത്ര വിട്ടുകൊടുക്കണോ?"), `<p>${t("It goes to the next driver. You go to the end of the queue.", "ഇത് അടുത്ത ഡ്രൈവർക്ക് പോകും. നിങ്ങൾ ക്യൂവിന്റെ അവസാനത്തേക്ക് മാറും.")}</p>`, () => send("giveup"));
-  if (a === "sos") { if (await act("sos", {}, b)) modal(t("SOS sent", "SOS അയച്ചു"), `<p>${t("The stand committee screen shows your alert now.", "സ്റ്റാൻഡ് കമ്മിറ്റിയുടെ സ്ക്രീനിൽ ഇപ്പോൾ കാണാം.")}</p><p>${t("This test does not call the police. In danger, call", "ഈ പരീക്ഷണ ആപ്പ് പോലീസിനെ വിളിക്കില്ല. അപകടമുണ്ടെങ്കിൽ വിളിക്കുക:")} <a href="tel:112"><b>112</b></a>.</p>`); else modal("112", `<p>${t("The alert was not sent. In danger, call", "അറിയിപ്പ് അയയ്ക്കാനായില്ല. അപകടമുണ്ടെങ്കിൽ വിളിക്കുക:")} <a href="tel:112"><b>112</b></a>.</p>`); return; }
+  if (a === "sos") { if (await act("sos", {}, b)) modal(t("SOS sent", "SOS അയച്ചു"), `<p>${t("The stand committee screen shows your alert now.", "സ്റ്റാൻഡ് കമ്മിറ്റിയുടെ സ്ക്രീനിൽ ഇപ്പോൾ കാണാം.")}</p><p>${t("This test does not call the police. In danger, call", "ഈ പരീക്ഷണ ആപ്പ് പോലീസിനെ വിളിക്കില്ല. അപകടമുണ്ടെങ്കിൽ വിളിക്കുക:")} <a href="tel:112"><b>112</b></a>.</p>${sosHome(S.ride)}`); else modal("112", `<p>${t("The alert was not sent. In danger, call", "അറിയിപ്പ് അയയ്ക്കാനായില്ല. അപകടമുണ്ടെങ്കിൽ വിളിക്കുക:")} <a href="tel:112"><b>112</b></a>.</p>${sosHome(S.ride)}`); return; }
   if (a === "report") return (await act("report", {}, b)) && toast(t("Sent to the committee", "കമ്മിറ്റിക്ക് അയച്ചു"));
   if (a === "duty") {
     if (S.me.on) return act("duty", { on: false }, b);
@@ -622,6 +681,7 @@ $("sheet").addEventListener("click", async (e) => {
 let simOn = false;
 (function frame() {
   const r = S?.ride;
+  if (r?.stage === "offer" && $("tmr")) { const n = Math.max(0, Math.ceil((r.until - now()) / 1000)) + t("s", " സെ."); if ($("tmr").textContent !== n) $("tmr").textContent = n; if ($("cdb")) $("cdb").style.width = Math.max(0, Math.min(100, (r.until - now()) / (S.stand.secs || 20) / 10)) + "%"; }
   if (r && map) {
     let p = null, sim = false;
     if (r.driver?.gps && r.pos) p = { ...r.pos, deg: 0 };
@@ -633,11 +693,11 @@ let simOn = false;
         : r.stage === "trip" ? along(r.pathTrip, f(r.started, APP.demoTripMs)) : along(r.pathTrip, 1);
     }
     map.setMover(p); if (sim !== simOn) $("simtag").hidden = !(simOn = sim);
-    if (r.stage === "offer" && $("tmr")) { const n = Math.max(0, Math.ceil((r.until - now()) / 1000)) + t("s", " സെ."); if ($("tmr").textContent !== n) $("tmr").textContent = n; }
   } else if (map) { map.setMover(null); if (simOn) $("simtag").hidden = !(simOn = false); }
   requestAnimationFrame(frame);
 })();
 
+$("jFeed").href = FEEDBACK_URL;
 addEventListener("resize", texts);
 paint(); texts();
 const h0 = location.hash.slice(1); setRole(["passenger", "driver", "committee"].includes(h0) ? h0 : "passenger");

@@ -143,3 +143,10 @@ body.in { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-d
 .demobar [aria-pressed="true"] { background: #fff; color: #4a148c; }
 #demoGo { width: 100%; margin-bottom: 14px; }
 .saved:not(:empty) { background: var(--card); border-radius: 22px; padding: 12px 16px; margin-bottom: 14px; }
+
+/* bigger letters, chosen colours, small extras */
+[data-big] #sheet, [data-big] #joinForm, [data-big] .modal-card { zoom: 1.2; }
+:root[data-theme="dark"] { color-scheme: dark; --bg: #0e0e0e; --card: #1b1b1b; --soft: #242424; --ink: #f2f2f2; --mut: #a8a8a8; --line: #333; }
+:root[data-theme="light"] { color-scheme: light; --bg: #f3f2ee; --card: #ffffff; --soft: #f6f5f1; --ink: #151515; --mut: #5e5e5e; --line: #e4e2dc; }
+.how { font-size: 13px; color: var(--mut); margin: 0 0 8px; } .how summary { cursor: pointer; padding: 4px 0; } .how p { margin: 2px 0 0; }
+.cd { height: 6px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 8px; } .cd i { display: block; height: 100%; width: 100%; background: var(--y); }

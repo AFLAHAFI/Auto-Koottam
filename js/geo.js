@@ -53,7 +53,7 @@ async function searchBackup(q) {
   try {
     const j = await (await fetch(`${NOMINATIM}?${p}`)).json();
     return j.map((x) => { const [n, ...rest] = x.display_name.split(", "); return { lat: +x.lat, lng: +x.lon, n, full: rest.slice(0, 3).join(", ") }; });
-  } catch (e) { return []; }
+  } catch (e) { return null; } // no answer: not the same as "nothing found"
 }
 
 // Search places in Kerala, nearest to the given point first.
