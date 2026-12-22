@@ -14,7 +14,7 @@
 <script src="vendor/leaflet/leaflet.js"></script><script src="vendor/maplibre/maplibre-gl.js"></script><script src="vendor/maplibre/leaflet-maplibre-gl.js"></script><script src="vendor/supabase.js"></script>
 <script type="module">
 import { createMap, baseName } from "./js/map.js";
-import { route, search } from "./js/geo.js";
+import { route, search, townSearch } from "./js/geo.js";
 import { STAND, DEFAULT_PICKUP, PLACES } from "./js/data.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./js/config.js";
 const out = document.getElementById("out");
@@ -30,7 +30,7 @@ const map = createMap(document.getElementById("map")), drop = PLACES[0];
 map.setQueue(3); map.setPick(DEFAULT_PICKUP); map.setDrop(drop); map.fit([STAND, DEFAULT_PICKUP, drop], "c");
 setTimeout(() => L3(!!(baseName() === "OpenFreeMap" || document.querySelector("img.leaflet-tile-loaded")), baseName()), 11000);
 route(DEFAULT_PICKUP, drop).then((r) => { map.setRoutes(null, r.path); L4(r.real, r.km.toFixed(1) + " km"); });
-search("kottakkal", STAND).then((l) => L5(l.length > 0, l[0]?.n));
+search("kottakkal", STAND).then((l) => L5(l.length > 0 || townSearch("manjeri", STAND).length > 0, l.length ? l[0].n : "town list only, search server is down"));
 </script>
 </body>
 </html>

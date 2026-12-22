@@ -1,3 +1,4 @@
+import { TOWNS } from "./towns.js";
 // Routing (OSRM), place search (Photon) and route helpers.
 const OSRM = "https://router.project-osrm.org/route/v1/driving/";
 const PHOTON = "https://photon.komoot.io/api/";
@@ -32,6 +33,12 @@ export async function route(a, b) {
     const km = haversineKm(a, b) * 1.3;
     return { km, min: Math.max(1, Math.round(km * 3)), path: [[a.lat, a.lng], [b.lat, b.lng]], real: false };
   }
+}
+
+// Towns kept in the app, nearest first. Needs no server.
+export function townSearch(q, near) {
+  return TOWNS.filter(([n]) => n.toLowerCase().includes(q.toLowerCase())).map(([n, lat, lng]) => ({ n, lat, lng, d: haversineKm(near, { lat, lng }) }))
+    .sort((a, b) => a.d - b.d).slice(0, 5).map((t) => ({ ...t, full: "Kerala · " + Math.round(t.d) + " km away" }));
 }
 
 // OpenStreetMap public search: at most one call a second is allowed.

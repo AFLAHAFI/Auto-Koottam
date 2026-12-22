@@ -47,7 +47,7 @@ function baseMap(map) {
       }
     });
     setTimeout(() => plain("map server slow"), 9000);
-  } catch (e) { plain(String(e?.message || e).slice(0, 80)); }
+  } catch (e) { plain(/webgl/i.test(String(e?.message)) || !document.createElement("canvas").getContext("webgl2") ? "no 3D graphics here" : "map engine error"); }
 }
 
 export function createMap(el, { onTap } = {}) {

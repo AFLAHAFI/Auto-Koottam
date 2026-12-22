@@ -1,5 +1,5 @@
 import { APP, STAND, DEFAULT_PICKUP, PLACES, fareFor } from "./data.js";
-import { route, search, along, gmapsLink, haversineKm } from "./geo.js";
+import { route, search, townSearch, along, gmapsLink, haversineKm } from "./geo.js";
 import { createMap } from "./map.js";
 import { SUPABASE_URL, SUPABASE_KEY } from "./config.js";
 
@@ -156,7 +156,7 @@ const tripsHtml = () => `<h2 class="ttl">${S.me.role === "driver" ? "Earnings ·
     <span class="small">From ${esc(r.from)} · ${(+r.km).toFixed(1)} km</span><span class="small">${when(r.at)}${r.who ? " · " + esc(r.who) : ""}${r.auto ? " · " + esc(r.auto) : ""}</span>
     <div class="row" style="margin-top:6px">${r.stage === "paid" ? `<span class="pill g">Paid by ${esc(r.payBy)}</span>${r.rating ? `<span class="pill">${r.rating} ★</span>` : ""}` : `<span class="pill r">Cancelled</span>`}</div></div>`).join("") || `<div class="block empty"><p class="status">No trips yet</p><p class="small">Finished rides show here.</p></div>`}`;
 const accountHtml = () => `<div class="block driver-row"><div class="av">${esc(S.me.name[0])}</div><div class="grow"><b class="h">${esc(S.me.name)}</b><span class="small">${{ passenger: "Passenger", driver: "Driver · " + esc(S.me.auto), committee: "Stand committee" }[S.me.role]}</span></div></div>`;
-const footHtml = `<div class="block"><b>About this app</b><p class="small">Student prototype by Aflah, AKM HSS Kottoor. Invited testers only. We store your name and the places you pick. The committee can delete them.</p><p class="small">Map: OpenStreetMap, OpenFreeMap, MapLibre. Routes: OSRM. Search: Photon.</p></div><button class="btn gb wide" data-a="leave">Leave the stand</button>`;
+const footHtml = `<div class="block"><b>About this app</b><p class="small">Student prototype by Aflah, AKM HSS Kottoor. Invited testers only. We store your name and the places you pick. The committee can delete them.</p><p class="small">Map: OpenStreetMap, OpenFreeMap, MapLibre. Routes: OSRM. Search: Photon. Towns: GeoNames.</p></div><button class="btn gb wide" data-a="leave">Leave the stand</button>`;
 
 // Redraw only when something changed, so buttons and typing are never lost.
 function draw(html) { if (html === sheetKey) return false; sheetKey = html; $("sheet").innerHTML = html; return true; }
@@ -269,9 +269,10 @@ $("sheet").addEventListener("input", (e) => {
   const q = e.target.value.trim(); clearTimeout(sT);
   if (q.length < 2) { $("results").hidden = true; return; }
   const local = PLACES.filter((p) => (p.n + p.ml + p.keys.join(" ")).toLowerCase().includes(q.toLowerCase()));
+  local.push(...townSearch(q, S.stand));
   const list = (l) => { if (!$("results")) return; found = l.slice(0, 8); $("results").hidden = !found.length; $("results").innerHTML = found.map((r, i) => `<li><button data-r="${i}"><b>${esc(r.n)}</b><span>${esc(r.ml || r.full)}</span></button></li>`).join(""); };
   list(local);
-  sT = setTimeout(async () => { const r = await search(q, S.stand); if ($("dest")?.value.trim() === q) list([...local, ...r]); }, 350);
+  sT = setTimeout(async () => { const r = await search(q, S.stand); if ($("dest")?.value.trim() === q) list([...local, ...r.filter((x) => !local.some((l) => l.n.toLowerCase() === x.n.toLowerCase()))]); }, 350);
 });
 function voice() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition, m = $("voiceMsg");

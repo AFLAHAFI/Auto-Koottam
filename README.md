@@ -20,7 +20,7 @@ Fare: Rs 30 up to 1.5 km, then Rs 15 per km. The server calculates it.
 
 ## Map
 
-Kerala only. Data: OpenStreetMap. Drawing: MapLibre with OpenFreeMap tiles. Search: Photon. Routes: OSRM public server. All are open source and need no key. The public servers are for light use, so a real launch needs its own servers.
+Kerala only. Data: OpenStreetMap. Drawing: MapLibre with OpenFreeMap tiles. Search: Photon, with a built-in town list from GeoNames (CC BY 4.0) as backup. Routes: OSRM public server. All are open source and need no key. The public servers are for light use, so a real launch needs its own servers.
 
 ## Host on Vercel
 
