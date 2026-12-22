@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#151515">
+<meta name="robots" content="noindex">
+<title>Auto Koottam Live</title>
+<meta name="description" content="Student prototype of a driver-owned auto booking app. Invited testers only.">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+Chettan+2:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/live.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand"><img src="assets/icon.svg" alt="" width="40" height="40"><span><b id="hdName">Auto Koottam</b><small id="hdStand">Student prototype · testers only</small></span></span>
+  <span class="who"><span id="net" class="net" title="Connection">…</span></span>
+</header>
+
+<main class="wrap">
+  <section id="join" hidden>
+    <div class="join3d"><canvas id="heroCanvas" aria-label="3D auto-rickshaw you can drag to turn"></canvas></div>
+    <form class="screen sheet" id="joinForm">
+      <h1>Join the stand · ചേരുക</h1>
+      <div class="seg" role="radiogroup" aria-label="Who are you?">
+        <button type="button" role="radio" data-role="passenger" aria-checked="true">Passenger<small>യാത്രക്കാർ</small></button>
+        <button type="button" role="radio" data-role="driver" aria-checked="false">Driver<small>ഡ്രൈവർ</small></button>
+        <button type="button" role="radio" data-role="committee" aria-checked="false">Committee<small>കമ്മിറ്റി</small></button>
+      </div>
+      <label class="lbl" for="jName">Name · പേര്</label>
+      <input id="jName" maxlength="30" autocomplete="name" required>
+      <div id="drvOnly" hidden>
+        <label class="lbl" for="jAuto">Auto number · വണ്ടി നമ്പർ</label>
+        <input id="jAuto" maxlength="14" placeholder="KL-53 A 1021" autocapitalize="characters">
+        <label class="lbl" for="jStick">Sticker name on your auto (optional)</label>
+        <input id="jStick" maxlength="14" placeholder="Ganapathi">
+      </div>
+      <label class="lbl" for="jCode">Stand code · സ്റ്റാൻഡ് കോഡ്</label>
+      <input id="jCode" maxlength="12" inputmode="numeric" autocomplete="off" required>
+      <p class="err" id="jErr" role="alert"></p>
+      <button class="btn yb wide big" id="jGo">Join</button>
+      <p class="small">This is a test by a student, not a public taxi service. We store your name and the places you pick. The committee can delete them.</p>
+    </form>
+  </section>
+  <section id="app" class="screen" hidden>
+    <div class="mapwrap" id="mapwrap"><div id="map" class="map"></div>
+      <div class="map-tools" id="pTools" hidden>
+        <button class="btn sm gb" id="locBtn">Use my location</button>
+        <button class="btn sm gb" id="tapMode">Tap map: drop</button>
+      </div>
+      <span class="simtag" id="simtag" hidden>Demo movement, not real GPS</span>
+    </div>
+    <div class="sheet" id="sheet"></div>
+    <nav class="tabs" id="tabs" aria-label="Main"></nav>
+  </section>
+</main>
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="modal-card"><h3 id="mTitle"></h3><div id="mBody"></div><div class="row"><button class="btn kb grow" id="mOk">OK</button><button class="btn gb grow" id="mNo" hidden>Back</button></div></div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/maplibre/maplibre-gl.js"></script>
+<script src="vendor/maplibre/leaflet-maplibre-gl.js"></script>
+<script src="vendor/supabase.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
