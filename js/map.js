@@ -34,12 +34,13 @@ function baseMap(map) {
     try { gl && gl.remove(); } catch (e) { /* it never started */ }
     // A half-started layer must not keep listening, or every zoom fails.
     if (gl) { map.off(gl.getEvents(), gl); delete map._layers[L.stamp(gl)]; gl._container?.remove(); }
-    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19 }).addTo(map);
+    L.tileLayer(TILE, { attribution: ATTR, maxZoom: 19 }).on("load", () => map.getContainer().classList.add("ready")).addTo(map);
   };
   try {
     gl = L.maplibreGL({ style: STYLE, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> © OpenMapTiles ' + ATTR });
     gl.addTo(map);
     const m = gl.getMaplibreMap();
+    m.once("idle", () => map.getContainer().classList.add("ready"));
     m.on("style.load", () => {
       if (done) return; done = true; base = "OpenFreeMap";
       // English place names only: the map engine cannot join Malayalam letters correctly.

@@ -135,7 +135,13 @@ body.in { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-d
 @media (min-width: 1700px) and (min-height: 800px) { body.in { font-size: 18px; } .in #app:not([data-role="committee"]) { grid-template-columns: 120px 520px minmax(0, 1fr); } .in .small, .in .lbl { font-size: 15px; } }
 
 /* demo mode and saved logins */
-.boot { text-align: center; padding: 40px 16px; font-weight: 700; color: var(--mut); }
+.boot { position: fixed; inset: 60px 0 0; display: grid; place-content: center; justify-items: center; gap: 14px; text-align: center; padding: 16px; font-weight: 700; color: var(--mut); background: var(--bg); z-index: 650; } .boot[hidden] { display: none; } .boot p { margin: 0; }
+.drive { position: relative; width: min(230px, 62vw); padding-bottom: 8px; overflow: hidden; } .drive img { display: block; width: 100%; animation: bob .5s ease-in-out infinite alternate; }
+.drive i { display: block; height: 5px; border-radius: 3px; background: repeating-linear-gradient(90deg, var(--y) 0 26px, transparent 26px 46px); animation: road .45s linear infinite; }
+@keyframes bob { to { transform: translateY(-3px); } } @keyframes road { to { background-position: -46px 0; } }
+.find { overflow: hidden; border-radius: 18px; background: radial-gradient(circle at 50% 45%, rgba(245,184,0,.35), transparent 68%); } .find::after { content: ""; position: absolute; left: 0; right: 0; bottom: 6px; height: 4px; background: repeating-linear-gradient(90deg, var(--y) 0 26px, transparent 26px 46px); animation: road .45s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .drive img, .drive i, .find::after { animation: none; } }
+.map { background: linear-gradient(100deg, var(--soft) 40%, var(--line) 50%, var(--soft) 60%) 0 0 / 220% 100%; animation: shine 1.6s linear infinite; } @keyframes shine { to { background-position: -220% 0; } } .map.ready { animation: none; }
 .demobar { flex: none; background: #6a1b9a; color: #fff; padding: 6px 10px 8px; font-size: 13px; font-weight: 700; text-align: center; position: relative; z-index: 800; }
 .demobar[hidden] { display: none; }
 .demobar .row { gap: 6px; margin-top: 5px; justify-content: center; flex-wrap: nowrap; }
@@ -150,3 +156,19 @@ body.in { height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-d
 :root[data-theme="light"] { color-scheme: light; --bg: #f3f2ee; --card: #ffffff; --soft: #f6f5f1; --ink: #151515; --mut: #5e5e5e; --line: #e4e2dc; }
 .how { font-size: 13px; color: var(--mut); margin: 0 0 8px; } .how summary { cursor: pointer; padding: 4px 0; } .how p { margin: 2px 0 0; }
 .cd { height: 6px; border-radius: 4px; background: var(--line); overflow: hidden; margin-top: 8px; } .cd i { display: block; height: 100%; width: 100%; background: var(--y); }
+
+/* field test: poster, scanned join, questions, results */
+[hidden] { display: none !important; }
+.scanbox { background: var(--soft); border: 2px solid var(--y); border-radius: 18px; padding: 12px 14px; } .scanbox .h { display: block; font-size: 22px; }
+.link { border: 0; background: none; color: inherit; text-decoration: underline; font-size: 13px; min-height: 44px; cursor: pointer; text-align: left; padding: 0; }
+.plain { margin: 0 0 10px; padding-left: 20px; } .plain li { margin: 6px 0; }
+.note { margin-bottom: 10px; } .ask { background: var(--soft); } .ask .row { margin: 10px 0 4px; }
+input[type="radio"] { width: 24px; min-height: 24px; flex: none; accent-color: var(--y); } #mBody .toggle { min-height: 46px; } #mBody .toggle label { padding: 8px 0; }
+.goal { margin: 10px 0 14px; }
+.poster { background: #fff; color: #151515; border-radius: 20px; border: 3px solid #f5b800; padding: 18px; text-align: center; margin-bottom: 12px; } .poster p { margin: 6px 0; } .poster .qr { margin: 8px auto; }
+.pt { font: 800 34px/1.1 "Baloo Chettan 2", Inter, sans-serif; } .pt span { color: #8a6100; } .p1 { font: 800 22px/1.35 "Baloo Chettan 2", "Noto Malayalam", sans-serif; } .p2 { font-weight: 700; } .p3 { font-size: 14px; } .p4 { font-size: 12px; color: #5e5e5e; }
+@media print {
+  @page { size: A4; margin: 12mm; } body:has(.poster) > *:not(#modal), body:has(.poster) .modal-card > *:not(#mBody), body:has(.poster) #mBody > *:not(.poster) { display: none !important; }
+  body.in { height: auto; display: block; overflow: visible; } #modal, .modal-card, #mBody { position: static; display: block; max-height: none; max-width: none; width: 100%; padding: 0; background: #fff; box-shadow: none; overflow: visible; }
+  .poster { border-width: 8px; padding: 14mm 8mm; } .pt { font-size: 64pt; } .p1 { font-size: 40pt; } .poster .qr { width: 110mm; } .p2 { font-size: 24pt; } .p3 { font-size: 17pt; } .p4 { font-size: 12pt; }
+}

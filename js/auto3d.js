@@ -1,8 +1,5 @@
-// A Kerala auto-rickshaw (Bajaj RE style) built from 3D shapes with three.js.
-// Mustard-yellow body, black canvas hood, twin headlights, chrome strip, painted fenders,
-// jasmine garland, and each driver's own sticker and number plate.
+// The Auto Koottam 3D auto, shown with three.js: ready body model plus each driver's own sticker and number plate.
 import * as THREE from "three";
-import { RoundedBoxGeometry } from "../vendor/RoundedBoxGeometry.js";
 import { RoomEnvironment } from "../vendor/RoomEnvironment.js";
 import { APP } from "./data.js";
 
@@ -62,162 +59,62 @@ function shadowTex() {
 }
 
 /* ---------- the auto ---------- */
+/* The body is a ready model (assets/auto.bin), the same auto as in the film.
+   File: header length, JSON header, then positions (int16), normals (int8) and triangles for each colour. */
+const SCALE = 2.2;
+const model = await (async () => {
+  const r = await fetch(new URL("../assets/auto.bin", import.meta.url));
+  if (!r.ok) throw new Error("3D model " + r.status);
+  const b = await r.arrayBuffer(), n = new DataView(b).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 4, n))), at = 4 + n;
+  const parts = head.meshes.map((m) => {
+    const p = new Int16Array(b, at + m.p, m.v * 4), v = new Float32Array(m.v * 3);
+    for (let i = 0; i < m.v; i++) for (let k = 0; k < 3; k++) v[i * 3 + k] = p[i * 4 + k] / 32767 * SCALE;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(v, 3));
+    g.setAttribute("normal", new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(new Int8Array(b, at + m.n, m.v * 4), 4), 3, 0, true));
+    g.setIndex(new THREE.BufferAttribute(m.big ? new Uint32Array(b, at + m.x, m.i) : new Uint16Array(b, at + m.x, m.i), 1));
+    return { g, m: m.m, wheel: m.w };
+  });
+  return { parts, wheels: head.wheels };
+})();
+function material(m) {
+  if (m.basic) return new THREE.MeshBasicMaterial({ color: m.color });
+  const o = { color: m.color, roughness: m.rough, metalness: m.metal, emissive: m.em, emissiveIntensity: m.ei, transparent: m.tr, opacity: m.op, side: m.side };
+  return m.cc ? new THREE.MeshPhysicalMaterial({ ...o, clearcoat: m.cc, clearcoatRoughness: m.ccr }) : new THREE.MeshStandardMaterial(o);
+}
+
 function buildAuto(sticker, plate) {
-  const auto = new THREE.Group();
-  const M = {
-    paint: new THREE.MeshPhysicalMaterial({ color: 0xf2b01e, roughness: 0.32, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.18 }),
-    canvas: new THREE.MeshStandardMaterial({ color: 0x1c1c1c, roughness: 0.85, side: THREE.DoubleSide }),
-    black: new THREE.MeshStandardMaterial({ color: 0x141414, roughness: 0.45 }),
-    rubber: new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.9 }),
-    seat: new THREE.MeshStandardMaterial({ color: 0x1e1e1e, roughness: 0.55 }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.12, metalness: 1 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0xbdbdbd, roughness: 0.35, metalness: 0.8 }),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0xdff2ff, roughness: 0.02, metalness: 0, transparent: true, opacity: 0.28, side: THREE.DoubleSide }),
-    lamp: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfff4c8, emissiveIntensity: 0.55, roughness: 0.1, metalness: 0.3 }),
-    amber: new THREE.MeshStandardMaterial({ color: 0xff9800, emissive: 0xff6d00, emissiveIntensity: 0.35, roughness: 0.2 }),
-    jasmine: new THREE.MeshStandardMaterial({ color: 0xfffdf2, roughness: 0.6 }),
-    marigold: new THREE.MeshStandardMaterial({ color: 0xff8f00, roughness: 0.6 }),
-    wood: new THREE.MeshStandardMaterial({ color: 0x6d3b1e, roughness: 0.7 }),
-    painted: new THREE.MeshStandardMaterial({ map: paintTex(), roughness: 0.4, side: THREE.DoubleSide }),
-  };
-  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = auto) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
-    m.castShadow = true; m.receiveShadow = true;
-    parent.add(m); return m;
-  };
-  const rbox = (w, h, d, r = 0.05) => new RoundedBoxGeometry(w, h, d, 4, Math.min(r, w / 2, h / 2, d / 2) * 0.999);
-  const extrude = (pts, depth, bevel = 0.05) => {
-    const s = new THREE.Shape();
-    s.moveTo(pts[0][0], pts[0][1]);
-    for (let i = 1; i < pts.length; i++) {
-      const p = pts[i];
-      if (p.length === 4) s.quadraticCurveTo(p[0], p[1], p[2], p[3]); else s.lineTo(p[0], p[1]);
-    }
-    const g = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 16 });
-    g.translate(0, 0, -depth / 2);
-    return g;
-  };
-
-  /* front body: tall rounded nose with the face */
-  add(extrude([[0.42, 0.46], [0.92, 0.46], [1.10, 0.50, 1.13, 0.64], [1.16, 1.12], [1.14, 1.24, 1.02, 1.26], [0.52, 1.26], [0.42, 1.2], [0.42, 0.46]], 0.98, 0.07), M.paint, 0, 0, 0);
-  // chrome strip around the nose
-  add(rbox(0.05, 0.035, 1.12, 0.015), M.chrome, 1.215, 1.13, 0);
-  [0.66, -0.66].forEach((z) => add(rbox(0.7, 0.03, 0.03, 0.012), M.chrome, 0.85, 1.13, z * 0.86));
-  // number box above the face lights
-  add(rbox(0.03, 0.12, 0.2, 0.02), M.paint, 1.23, 1.05, 0.18);
-  // twin headlight housings with lamps, amber indicator on one side
-  [0.3, -0.3].forEach((z, i) => {
-    add(rbox(0.08, 0.22, 0.34, 0.06), M.black, 1.22, 0.93, z);
-    add(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 28), M.chrome, 1.265, 0.93, z + (i ? 0.06 : -0.06), 0, 0, Math.PI / 2);
-    add(new THREE.SphereGeometry(0.06, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lamp, 1.28, 0.93, z + (i ? 0.06 : -0.06), 0, 0, -Math.PI / 2);
-    if (i === 0) add(rbox(0.03, 0.13, 0.09, 0.02), M.amber, 1.265, 0.93, z + 0.1);
-  });
-  // black centre grille and badge
-  add(rbox(0.06, 0.46, 0.16, 0.05), M.black, 1.205, 0.72, 0);
-  add(rbox(0.02, 0.05, 0.08, 0.01), M.chrome, 1.24, 0.9, 0);
-  for (let i = 0; i < 4; i++) add(new THREE.BoxGeometry(0.02, 0.012, 0.1), M.steel, 1.238, 0.62 + i * 0.035, 0);
-
-  /* floor, driver step, rear body */
-  add(rbox(1.75, 0.1, 1.28, 0.04), M.paint, -0.35, 0.44, 0);
-  add(rbox(0.5, 0.05, 0.3, 0.02), M.black, 0.15, 0.37, 0.62);
-  add(rbox(0.5, 0.05, 0.3, 0.02), M.black, 0.15, 0.37, -0.62);
-  add(rbox(0.95, 0.62, 1.42, 0.1), M.paint, -0.8, 0.78, 0);       // rear tub
-  add(rbox(0.45, 0.36, 1.1, 0.05), M.paint, -0.15, 0.66, 0);      // seat base box behind driver
-  add(rbox(0.02, 0.22, 0.22, 0.02), M.paint, 0.08, 0.66, 0.4);    // little door on the box
-
-  /* fenders: front mudguard and painted rear arches */
-  const arch = (r, w, start, len) => new THREE.CylinderGeometry(r, r, w, 30, 1, true, start, len);
-  M.paint.side = THREE.DoubleSide;
-  add(arch(0.33, 0.26, Math.PI * 0.42, Math.PI * 0.92), M.paint, 1.07, 0.285, 0, Math.PI / 2, 0, 0);
-  add(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 24), M.chrome, 1.3, 0.62, 0, 0, 0, Math.PI / 2);
-  add(new THREE.SphereGeometry(0.065, 20, 14, 0, Math.PI * 2, 0, Math.PI / 2), M.lamp, 1.32, 0.62, 0, 0, 0, -Math.PI / 2);
-  add(rbox(0.12, 0.12, 0.14, 0.04), M.black, 1.22, 0.62, 0);
-  [0.7, -0.7].forEach((z) => {
-    add(arch(0.37, 0.2, Math.PI * 0.5, Math.PI * 0.78), M.paint, -0.9, 0.285, z, Math.PI / 2, 0, 0);
-    add(new THREE.TorusGeometry(0.37, 0.035, 8, 28, Math.PI * 0.75), M.painted, -0.9, 0.285, z + Math.sign(z) * 0.1, 0, 0, Math.PI * 0.07);
-    add(rbox(0.04, 0.3, 0.14, 0.02), M.rubber, -1.27, 0.25, z); // mud flap
-  });
-
-  /* wheels */
-  const wheels = [];
-  const wheel = (x, z) => {
-    const w = new THREE.Group();
-    add(new THREE.TorusGeometry(0.2, 0.085, 16, 32), M.rubber, 0, 0, 0, 0, 0, 0, w);
-    add(new THREE.CylinderGeometry(0.15, 0.15, 0.12, 28), M.steel, 0, 0, 0, Math.PI / 2, 0, 0, w);
-    add(new THREE.CylinderGeometry(0.05, 0.05, 0.16, 16), M.chrome, 0, 0, 0, Math.PI / 2, 0, 0, w);
-    for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; add(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 8), M.black, Math.cos(a) * 0.09, Math.sin(a) * 0.09, 0, Math.PI / 2, 0, 0, w); }
-    w.position.set(x, 0.285, z); auto.add(w); wheels.push(w);
-  };
-  wheel(1.07, 0); wheel(-0.9, 0.7); wheel(-0.9, -0.7);
-  add(new THREE.CylinderGeometry(0.035, 0.035, 0.36, 10), M.black, 1.07, 0.48, 0.12, 0, 0, -0.12); // fork
-
-  /* seats and cabin */
-  add(rbox(0.42, 0.1, 0.5, 0.05), M.seat, 0.25, 0.9, 0);
-  add(rbox(0.08, 0.36, 0.48, 0.04), M.seat, 0.02, 1.08, 0);
-  add(rbox(0.6, 0.14, 1.26, 0.06), M.seat, -0.85, 1.14, 0);
-  add(rbox(0.12, 0.5, 1.26, 0.06), M.seat, -1.2, 1.45, 0);
-  add(new THREE.TorusGeometry(0.28, 0.022, 8, 24, Math.PI), M.chrome, 0.66, 1.25, 0, -Math.PI / 2, 0, Math.PI / 2); // handlebar
-  add(new THREE.CylinderGeometry(0.012, 0.012, 0.55, 8), M.chrome, -0.1, 1.3, 0, Math.PI / 2, 0, 0); // grab bar
-
-  /* canvas hood: one curved shell from the back over the windshield */
-  add(extrude([[-1.36, 1.92], [0.55, 1.98], [1.02, 1.98, 1.14, 1.80], [1.17, 1.74], [1.10, 1.72], [0.98, 1.90, 0.52, 1.92], [-1.36, 1.86], [-1.36, 1.92]], 1.46, 0.035), M.canvas, 0, 0, 0);
-  add(rbox(1.95, 0.04, 1.5, 0.02), M.black, -0.35, 1.97, 0); // roof edge band
-  add(rbox(0.06, 0.95, 1.46, 0.03), M.canvas, -1.35, 1.42, 0); // rear wall
-  [0.73, -0.73].forEach((z) => {
-    add(new THREE.BoxGeometry(0.62, 0.82, 0.02), M.canvas, -1.02, 1.5, z);  // side curtains at the back
-    add(rbox(0.62, 0.03, 0.03, 0.012), M.chrome, -1.02, 1.08, z);        // curtain rod
-    add(new THREE.CylinderGeometry(0.022, 0.022, 0.7, 10), M.black, 0.55, 1.6, z * 0.93, 0, 0, -0.1); // front pillars
-    add(new THREE.CylinderGeometry(0.02, 0.02, 0.86, 10), M.black, -0.32, 1.53, z * 0.97);          // middle pillars
-  });
-
-  /* windshield, frame, wiper, mirrors */
-  const ws = add(new THREE.PlaneGeometry(0.92, 0.5), M.glass, 1.12, 1.5, 0);
-  ws.rotation.order = "YXZ"; ws.rotation.set(-0.16, Math.PI / 2, 0);
-  [[1.15, 1.27, 0.98], [1.1, 1.74, 0.98]].forEach(([x, y, w]) => add(rbox(0.04, 0.04, w, 0.015), M.black, x, y, 0));
-  [0.47, -0.47, 0.12].forEach((z) => add(new THREE.CylinderGeometry(0.016, 0.016, 0.5, 8), M.black, 1.125, 1.5, z, 0, 0, -0.16));
-  add(new THREE.BoxGeometry(0.012, 0.012, 0.4), M.black, 1.16, 1.4, 0.08, 0.6, 0, 0);
-  [0.56, -0.56].forEach((z) => {
-    add(new THREE.CylinderGeometry(0.01, 0.01, 0.22, 6), M.chrome, 1.12, 1.4, z * 1.06, Math.sign(z) * 0.6, 0, 0);
-    add(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 20), M.chrome, 1.12, 1.5, z * 1.22, 0, 0, Math.PI / 2);
-  });
-
-  /* jasmine garland hanging inside the windshield, and at the middle pillar */
-  const flower = new THREE.SphereGeometry(0.018, 8, 6);
-  const garland = (x, y, z, n, spread) => {
-    for (let i = 0; i < n; i++) {
-      const t = i / (n - 1), side = t < 0.5 ? -1 : 1, k = t < 0.5 ? t * 2 : (1 - t) * 2;
-      add(flower, M.jasmine, x, y - k * 0.26, z + side * (1 - k) * spread);
-    }
-    add(new THREE.SphereGeometry(0.03, 10, 8), M.marigold, x, y - 0.3, z);
-  };
-  garland(1.04, 1.68, 0.12, 22, 0.06);
-  garland(-0.3, 1.5, 0.7, 18, 0.04);
-  add(rbox(0.07, 0.1, 0.07, 0.02), M.wood, -0.3, 1.58, 0.7);
-
-  /* driver's sticker, plate and brand */
-  const stickerMat = new THREE.MeshBasicMaterial({ transparent: true });
-  const plateMat = new THREE.MeshBasicMaterial({ transparent: true });
-  const brandMat = new THREE.MeshBasicMaterial({ transparent: true });
-  add(new THREE.PlaneGeometry(0.62, 0.27), stickerMat, -0.85, 0.82, 0.715);
-  add(new THREE.PlaneGeometry(0.62, 0.27), stickerMat, -0.85, 0.82, -0.715, 0, Math.PI, 0);
-  add(new THREE.PlaneGeometry(0.52, 0.14), plateMat, -1.283, 0.72, 0, 0, -Math.PI / 2, 0);
-  const brand = add(new THREE.PlaneGeometry(1.2, 0.2), brandMat, 1.172, 1.84, 0);
-  brand.rotation.order = "YXZ"; brand.rotation.set(-0.62, Math.PI / 2, 0);
-  auto.traverse((o) => { if (o.isMesh && o.material?.isMeshBasicMaterial) { o.castShadow = false; } });
-
-  function setText(st, pl) {
-    [stickerMat, plateMat, brandMat].forEach((m) => m.map && m.map.dispose());
-    stickerMat.map = stickerTex(st || APP.name);
-    plateMat.map = plateTex(pl || "KL-53");
-    brandMat.map = brandTex(APP.name.toUpperCase());
-    [stickerMat, plateMat, brandMat].forEach((m) => (m.needsUpdate = true));
+  const auto = new THREE.Group(), wheels = model.wheels.map((p) => { const g = new THREE.Group(); g.position.set(...p); auto.add(g); return g; });
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); auto.add(m); return m; };
+  for (const p of model.parts) {
+    const mat = material(p.m);
+    for (const home of p.wheel ? wheels : [auto]) { const m = new THREE.Mesh(p.g, mat); m.castShadow = p.m.op > 0.5; m.receiveShadow = true; home.add(m); }
   }
-  let cur = [sticker, plate];
+  // painted fender edges, sticker, brand, badge and number plate
+  const painted = new THREE.MeshStandardMaterial({ map: paintTex(), roughness: 0.4 });
+  const flat = () => new THREE.MeshBasicMaterial({ transparent: true });
+  const stickerMat = flat(), plateMat = flat(), brandMat = flat(), badgeMat = flat();
+  for (const s of [1, -1]) {
+    add(new THREE.TorusGeometry(0.385, 0.022, 8, 40, Math.PI * 0.86), painted, -0.95, 0.285, s * 0.742, 0, 0, Math.PI * 0.07);
+    add(new THREE.PlaneGeometry(0.36, 0.155), stickerMat, -0.72, 0.965, s * 0.68, 0, s > 0 ? 0 : Math.PI);
+    add(new THREE.PlaneGeometry(0.6, 0.1), brandMat, -1.06, 1.42, s * 0.706, -s * 0.03, s > 0 ? 0 : Math.PI);
+  }
+  add(new THREE.PlaneGeometry(0.46, 0.125), plateMat, -1.455, 0.8, 0, 0, -Math.PI / 2);
+  const front = add(new THREE.PlaneGeometry(0.95, 0.158), brandMat, 0.8705, 1.963, 0); front.rotation.order = "YXZ"; front.rotation.set(-0.1, Math.PI / 2, 0);
+  add(new THREE.PlaneGeometry(0.165, 0.142), badgeMat, 1.174, 0.82, 0, 0, Math.PI / 2);
+  brandMat.map = brandTex(APP.name.toUpperCase());
+  badgeMat.map = canvasTex(256, 220, (g, w, h) => {
+    g.fillStyle = "#e9edf0"; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 56); g.fill();
+    g.fillStyle = "#17191c"; g.beginPath(); g.roundRect(20, 20, w - 40, h - 40, 46); g.fill();
+    g.fillStyle = "#ffc21a"; g.font = `800 118px "Baloo Chettan 2", Inter, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("AK", w / 2, h / 2 + 10);
+  });
+  function setText(st, pl) {
+    stickerMat.map?.dispose(); plateMat.map?.dispose();
+    stickerMat.map = stickerTex(st || APP.name); plateMat.map = plateTex(pl || "KL-53");
+    stickerMat.needsUpdate = plateMat.needsUpdate = true;
+  }
   setText(sticker, plate);
-  // fonts may arrive after the first draw
-  if (document.fonts?.ready) document.fonts.ready.then(() => setText(cur[0], cur[1]));
-  return { auto, wheels, setText: (a, b) => { cur = [a, b]; setText(a, b); } };
+  return { auto, wheels, setText };
 }
 
 export function createAuto3D(canvas, opts = {}) {

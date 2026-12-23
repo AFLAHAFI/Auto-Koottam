@@ -23,7 +23,11 @@ Bigger letters, colours, reading rides aloud, the family number for SOS and rece
 5. The driver taps Accept, Arrived, Start, Reached, then Got cash or UPI QR.
 6. Back at the stand, the driver switches ON again and joins the end.
 
-Fare: Rs 30 up to 1.5 km, then Rs 15 per km. The server calculates it.
+Fare: Rs 30 up to 1.5 km, then Rs 15 per km. The server calculates it. The committee changes the numbers in Settings when the government fare changes.
+
+## Field test
+
+Committee > Results shows whether the idea is needed: 10 approved drivers, 50 finished rides, 6 of 10 passengers ride again. It also counts who would pay the monthly fee, who wanted an auto when none was free, and why rides were cancelled. Passengers scan the poster (Settings > Open the poster) and join without a code. See `SETUP-NEXT.md` for the database step.
 
 ## Stands
 
@@ -41,7 +45,7 @@ Malayalam and English. The button at the top right changes the language. Text is
 
 ## Files
 
-- `js/app.js`: all screens. `js/lang.js`: languages. `js/config.js`: Supabase address and public key.
+- `js/app.js`: all screens. `js/auto3d.js` and `assets/auto.bin`: the 3D auto. `js/lang.js`: languages. `js/config.js`: Supabase address and public key.
 - `supabase/schema.sql`, then `supabase/2_stands.sql`: database tables and rules. Tables are private; the site can call only `ak_join`, `ak_stands`, `ak_state` and `ak_act`.
 
 ## Map

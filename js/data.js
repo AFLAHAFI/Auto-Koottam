@@ -25,7 +25,8 @@ export const PLACES = [
   { id: "ktk", n: "Kottakkal Town", ml: "കോട്ടക്കൽ ടൗൺ", lat: 10.9990, lng: 75.9930, keys: ["kottakkal", "കോട്ടക്കൽ"] },
 ];
 
-export function fareFor(km) {
-  if (km <= APP.minKm) return APP.minFare;
-  return Math.round(APP.minFare + (km - APP.minKm) * APP.perKm);
+// Each stand has its own fare row [minimum ₹, km in the minimum, ₹ per km], set by its committee.
+export const FARE = [APP.minFare, APP.minKm, APP.perKm];
+export function fareFor(km, [min, base, per] = FARE) {
+  return km <= base ? min : Math.round(min + (km - base) * per);
 }

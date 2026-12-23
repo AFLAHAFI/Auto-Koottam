@@ -46,6 +46,9 @@ const SERVER = {
   "Sign in with Google first": "ആദ്യം Google വഴി കയറുക",
   "Write an amount up to 500000": "500000 വരെയുള്ള തുക എഴുതുക", "Write what it was for": "എന്തിനാണെന്ന് എഴുതുക",
   "The fund does not have that much": "ഫണ്ടിൽ അത്രയും പണമില്ല",
+  "Check the fare numbers": "നിരക്കിലെ അക്കങ്ങൾ നോക്കുക",
+  "The fare has changed. Look at it again.": "നിരക്ക് മാറി. വീണ്ടും നോക്കുക.",
+  "You cancelled 3 rides. Try again after 2 hours.": "നിങ്ങൾ 3 യാത്ര റദ്ദാക്കി. 2 മണിക്കൂർ കഴിഞ്ഞ് ശ്രമിക്കുക.",
   "Fee must be 0 to 2000": "ഫീസ് 0 മുതൽ 2000 വരെ ആയിരിക്കണം",
 };
 export function serverText(m) {

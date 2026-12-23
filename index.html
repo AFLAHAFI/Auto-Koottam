@@ -29,7 +29,7 @@
 </div>
 
 <main class="wrap">
-  <p class="boot" id="boot" role="status" hidden></p>
+  <div class="boot" id="boot" role="status"><div class="drive" aria-hidden="true"><img src="assets/auto.png" alt=""><i></i></div><p id="bootMsg"></p></div>
   <section id="join" hidden>
     <div class="join3d stage3d" id="joinStage"><img src="assets/auto.png" alt=""><canvas id="heroCanvas" aria-label="3D auto-rickshaw"></canvas><span class="spin" aria-hidden="true"></span></div>
     <div class="joincol">
@@ -37,7 +37,8 @@
     <div class="saved" id="saved"></div>
     <form class="screen sheet" id="joinForm" novalidate>
       <h1 data-en="Join the stand" data-ml="സ്റ്റാൻഡിൽ ചേരുക"></h1>
-      <div class="seg" role="radiogroup" aria-label="Role">
+      <div class="scanbox" id="scanBox" hidden><span class="lbl" data-en="Auto stand" data-ml="ഓട്ടോ സ്റ്റാൻഡ്"></span><b class="h" id="scanName"></b><span class="small" data-en="Write your name and book. No code, no app to install." data-ml="പേര് എഴുതി ബുക്ക് ചെയ്യാം. കോഡ് വേണ്ട, ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യേണ്ട."></span></div>
+      <div class="seg" id="roleSeg" role="radiogroup" aria-label="Role">
         <button type="button" role="radio" data-role="passenger" aria-checked="true" data-en="Passenger" data-ml="യാത്രക്കാർ"></button>
         <button type="button" role="radio" data-role="driver" aria-checked="false" data-en="Driver" data-ml="ഡ്രൈവർ"></button>
         <button type="button" role="radio" data-role="committee" aria-checked="false" data-en="Committee" data-ml="കമ്മിറ്റി"></button>
@@ -53,13 +54,14 @@
         <input id="jStick" maxlength="14" autocomplete="off">
         <div id="pinBox" hidden><label class="lbl" for="jPin" data-en="Your PIN" data-ml="നിങ്ങളുടെ PIN"></label><input id="jPin" type="password" maxlength="6" inputmode="numeric" autocomplete="off"></div>
       </div>
-      <label class="lbl" for="jCode" data-en="Stand code" data-ml="സ്റ്റാൻഡ് കോഡ്"></label>
+      <label class="lbl" for="jCode" id="jCodeLbl" data-en="Stand code" data-ml="സ്റ്റാൻഡ് കോഡ്"></label>
       <input id="jCode" maxlength="12" inputmode="numeric" autocomplete="off">
       <p class="err" id="jErr" role="alert"></p>
       <button class="btn yb wide big" id="jGo" data-en="Join" data-ml="ചേരുക"></button>
       <div id="gBox" hidden><button type="button" class="btn gb wide big" id="gGo" data-en="Continue with Google, no code" data-ml="Google വഴി കയറുക, കോഡ് വേണ്ട"></button></div>
       <a class="btn gb wide" id="jFeed" target="_blank" rel="noopener" data-en="Give feedback" data-ml="അഭിപ്രായം അറിയിക്കുക"></a>
-      <p class="small" data-en="This is a test by a student, not a public taxi service. We store your name and the places you pick. The committee can delete them." data-ml="ഇത് ഒരു വിദ്യാർത്ഥിയുടെ പരീക്ഷണമാണ്, പൊതു ടാക്സി സേവനമല്ല. നിങ്ങളുടെ പേരും തിരഞ്ഞെടുത്ത സ്ഥലങ്ങളും സൂക്ഷിക്കും. കമ്മിറ്റിക്ക് അവ മായ്ക്കാം."></p>
+      <p class="small" data-en="This is a test by a student, not a public taxi service. By joining you agree that we keep your name and the places of your rides." data-ml="ഇത് ഒരു വിദ്യാർത്ഥിയുടെ പരീക്ഷണമാണ്, പൊതു ടാക്സി സേവനമല്ല. ചേരുമ്പോൾ നിങ്ങളുടെ പേരും യാത്രയുടെ സ്ഥലങ്ങളും സൂക്ഷിക്കാൻ സമ്മതിക്കുന്നു."></p>
+      <button type="button" class="link" id="jPriv" data-en="What we keep and how to delete it" data-ml="എന്തൊക്കെ സൂക്ഷിക്കും, എങ്ങനെ മായ്ക്കാം"></button>
     </form>
     </div>
   </section>

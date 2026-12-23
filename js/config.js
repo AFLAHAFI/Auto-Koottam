@@ -6,4 +6,4 @@ export const FEEDBACK_URL = "https://docs.google.com/forms/d/e/1FAIpQLSc2Jzc5Rzm
 export const SUPABASE_KEY = "sb_publishable_uKKFu8_TrxOumlYuWZRUHQ_E7hsQNqA";
 // Switched on only after the setup in SETUP-NEXT.md is done.
 export const GOOGLE_LOGIN = false;
-export const VAPID_PUBLIC = ""; // public key for notifications
+export const VAPID_PUBLIC = "BLbVe_bVPWWMzNzxYN-EbaH8v-1gHcTg_2HyotuPSklPotWFqTGafVwRAJvytsOGMkGuHhM5E9y-qTP6Fj1mW_0"; // public key for notifications

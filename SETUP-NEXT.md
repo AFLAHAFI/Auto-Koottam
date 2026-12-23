@@ -1,12 +1,12 @@
-# Switching on the next six features
+# Switching on the field test
 
-Branch `next-features` is built on `demo-mode`. Without the database step below the site works as before and the new buttons stay hidden.
+The site works without the database step below; the new buttons stay hidden until it is run.
 
-## 1. Database (needed for all six)
+## 1. Database (needed for all)
 
-Run `supabase/3_people.sql` in the Supabase SQL editor. It runs as one transaction and only adds things, so the older site keeps working. This switches on: call button, driver PIN, a code for each stand, emergency fund record, WhatsApp number.
+Run `supabase/3_people.sql` in the Supabase SQL editor. It runs as one transaction and only adds things. This switches on: poster QR, results page, the two questions, cancel reasons, landmark, fare table, delete my details, call button, driver PIN, a code for each stand, emergency fund record, WhatsApp number.
 
-After that, in the app: Committee > Settings. Set the stand's own codes and its WhatsApp number there. Someone at the stand must agree to give the number and to read the messages.
+After that, in the app: Committee > Settings. Delete the practice rides, set the stand's own codes, print the poster.
 
 ## 2. Google login (free)
 
@@ -20,11 +20,9 @@ Google users are passengers only. A stand takes their bookings only after its co
 
 ## 3. Notification on a locked phone (free)
 
-1. Make a key pair: `npx web-push generate-vapid-keys`.
-2. Supabase > Edge Functions > Secrets: `PUSH_SECRET` (a long random text), `VAPID_PUBLIC`, `VAPID_PRIVATE`, `VAPID_SUBJECT` (`https://auto-koottam.vercel.app`).
-3. Deploy `supabase/functions/ride-push` with JWT checking off.
-4. Switch on the `pg_net` extension, then in the SQL editor add two rows to `app.setting`: `push_url` (the function's address) and `push_secret` (the same random text).
-5. Put the public key in `VAPID_PUBLIC` in `js/config.js`.
+1. Deploy `supabase/functions/ride-push` with JWT checking off. It holds only the SHA-256 of the secret.
+2. Switch on the `pg_net` extension.
+3. Add three rows to `app.setting`: `push_url` (the function's address), `push_secret`, and `vapid` as JSON `{"pub": "...", "key": "..."}`. Never write these in this repo. The public key is also `VAPID_PUBLIC` in `js/config.js`.
 
 On an iPhone it works only after the app is put on the home screen.
 
@@ -32,4 +30,4 @@ On an iPhone it works only after the app is put on the home screen.
 
 Tested on a local copy of the database: full rides with the old and the new site, all rules for numbers, PINs, codes and the fund, the Google step with a stand-in for Google, the database side of notifications.
 
-Not tested: a real Google login, a real notification on a real phone, how the new screens look.
+Not tested: a real Google login, a real notification on a real phone, slow internet on the road.

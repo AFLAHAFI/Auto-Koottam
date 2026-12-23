@@ -1,9 +1,18 @@
 -- Step 3: phone numbers with consent, driver PIN, a code for each stand, emergency fund record,
--- WhatsApp number, Google login for passengers and notifications. Run after 2_stands.sql.
--- It only adds things: the older site keeps working with it. NOT run on the live project yet.
+-- WhatsApp number, Google login for passengers and notifications, and what a real field test needs:
+-- a poster QR for each stand, a fare table, cancel reasons, a landmark, two questions, and the results.
+-- Run after 2_stands.sql. It only adds things: the older site keeps working with it.
 begin;
 
-alter table app.stand add column wa text, add column open boolean not null default false;
+alter table app.stand add column wa text, add column open boolean not null default false,
+  -- the poster QR opens the stand for passengers without a code; the committee can replace it
+  add column qr text not null unique default encode(extensions.gen_random_bytes(8), 'hex'),
+  -- government fare: fare_min up to fare_base km, then fare_km for each km
+  add column fare_min int not null default 30, add column fare_base numeric not null default 1.5, add column fare_km numeric not null default 15;
+alter table app.rides add column cancel_why text;
+alter table app.users alter column use_gps set default true; -- a real test needs the real position
+update app.users set use_gps = true where role = 'driver';
+alter table app.sessions alter column expires_at set default now() + interval '60 days'; -- longer than the test, so people who come back are counted once
 alter table app.users add column phone text, add column pin text, add column auth_id uuid;
 create unique index users_auth on app.users (auth_id) where auth_id is not null;
 
@@ -14,15 +23,48 @@ create table app.fund (
   by_name text not null, created_at timestamptz not null default now()
 );
 create index fund_stand on app.fund (stand_id);
+-- Yes or no answers. again: would book again. pay: would pay the monthly fee.
+create table app.answers (
+  user_id uuid not null references app.users(id) on delete cascade, q text not null check (q in ('again','pay')), yes boolean not null,
+  created_at timestamptz not null default now(), primary key (user_id, q)
+);
+-- Somebody wanted an auto when none was free. One row for each person in 10 minutes.
+create table app.wants (id bigint generated always as identity primary key, stand_id int not null references app.stand(id), user_id uuid not null references app.users(id) on delete cascade, created_at timestamptz not null default now());
+create index wants_stand on app.wants (stand_id); create index wants_user on app.wants (user_id);
 create table app.push (
   endpoint text primary key, user_id uuid not null references app.users(id) on delete cascade,
   p256dh text not null, auth text not null, created_at timestamptz not null default now()
 );
 create index push_user on app.push (user_id);
-create table app.setting (k text primary key, v text not null); -- push_url and push_secret, set in the SQL editor
+create table app.setting (k text primary key, v text not null); -- push_url, push_secret and vapid, set in the SQL editor
 alter table app.fund enable row level security;
 alter table app.push enable row level security;
 alter table app.setting enable row level security;
+alter table app.answers enable row level security;
+alter table app.wants enable row level security;
+
+create function app.fare(km numeric, s app.stand) returns int language sql immutable set search_path = '' as
+$$ select case when km <= s.fare_base then s.fare_min else round(s.fare_min + (km - s.fare_base) * s.fare_km)::int end $$;
+
+-- The results of the field test at one stand.
+create function app.results(sid int) returns jsonb language sql stable set search_path = '' as $$
+  with r as (select * from app.rides where stand_id = sid),
+    p as (select passenger_id, count(*) n from r where stage = 'paid' group by 1),
+    a as (select x.q, x.yes from app.answers x join app.users u on u.id = x.user_id where u.stand_id = sid)
+  select jsonb_build_object(
+    'since', (select extract(epoch from min(created_at)) * 1000 from r),
+    'asked', (select count(*) from r), 'paid', (select count(*) from r where stage = 'paid'),
+    'none', (select count(*) from r where stage = 'none'), 'cancelled', (select count(*) from r where stage = 'cancelled'),
+    'wants', (select count(*) from app.wants where stand_id = sid),
+    'riders', (select count(*) from p), 'repeat', (select count(*) from p where n > 1),
+    'drivers', (select count(*) from app.users where stand_id = sid and role = 'driver' and status = 'active'),
+    'drove', (select count(distinct driver_id) from r where stage = 'paid'),
+    'wait', (select round(avg(extract(epoch from accepted_at - created_at))) from r where accepted_at is not null),
+    'stars', (select round(avg(rating), 1) from r),
+    'again', (select jsonb_build_array(count(*) filter (where yes), count(*)) from a where q = 'again'),
+    'pay', (select jsonb_build_array(count(*) filter (where yes), count(*)) from a where q = 'pay'),
+    'why', (select coalesce(jsonb_object_agg(w, n), '{}') from (select coalesce(cancel_why, 'other') w, count(*) n from r where stage = 'cancelled' group by 1) y))
+$$;
 
 -- A driver with notifications on stays in the queue with the phone locked, for up to 30 minutes.
 create function app.here(uid uuid, seen timestamptz) returns boolean language sql stable set search_path = '' as $$
@@ -42,13 +84,14 @@ create function app.extra(me app.users, r app.rides) returns jsonb language plpg
 declare s app.stand; o jsonb;
 begin
   select * into s from app.stand where id = me.stand_id;
-  o := jsonb_build_object('phone', me.phone, 'google', me.auth_id is not null);
+  o := jsonb_build_object('phone', me.phone, 'google', me.auth_id is not null,
+    'ans', coalesce((select jsonb_object_agg(q, yes) from app.answers where user_id = me.id), '{}'));
   if r.id is not null and r.driver_id is not null and r.stage in ('coming','arrived','trip','reached') then
     o := o || jsonb_build_object('call', (select phone from app.users where id = case me.role when 'driver' then r.passenger_id else r.driver_id end));
   end if;
   if me.role = 'driver' then o := o || jsonb_build_object('pin', me.pin is not null, 'push', (select count(*) from app.push where user_id = me.id)); end if;
   if me.role = 'committee' then
-    o := o || jsonb_build_object('wa', s.wa, 'open', s.open,
+    o := o || jsonb_build_object('wa', s.wa, 'open', s.open, 'qr', s.qr, 'results', app.results(s.id),
       'codes', jsonb_build_object('passenger', s.passenger_code is not null, 'driver', s.driver_code is not null, 'committee', s.committee_code is not null),
       'pins', coalesce((select jsonb_agg(id) from app.users where role = 'driver' and stand_id = s.id and pin is not null), '[]'));
   end if;
@@ -82,7 +125,21 @@ begin
     insert into app.push (endpoint, user_id, p256dh, auth) values (p ->> 'endpoint', me.id, p ->> 'p256dh', p ->> 'auth')
       on conflict (endpoint) do update set user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth;
     return null;
+  elsif p_do = 'answer' and ((me.role = 'passenger' and p ->> 'q' = 'again') or (me.role = 'driver' and p ->> 'q' = 'pay')) and p ->> 'yes' in ('true', 'false') then
+    insert into app.answers (user_id, q, yes) values (me.id, p ->> 'q', (p ->> 'yes')::boolean) on conflict (user_id, q) do update set yes = excluded.yes, created_at = now();
+    return null;
+  elsif p_do = 'want' and me.role = 'passenger' then
+    if not exists (select 1 from app.stand where id = (p ->> 'stand')::int and ready) then return no; end if;
+    if not exists (select 1 from app.wants where user_id = me.id and created_at > now() - interval '10 minutes') then
+      insert into app.wants (stand_id, user_id) values ((p ->> 'stand')::int, me.id);
+    end if;
+    return null;
   elsif me.role <> 'committee' then return no;
+  elsif p_do = 'newqr' then update app.stand set qr = encode(extensions.gen_random_bytes(8), 'hex') where id = me.stand_id; return null;
+  elsif p_do = 'fare' then
+    if not ((p ->> 'min')::numeric between 10 and 200 and (p ->> 'base')::numeric between 0.5 and 5 and (p ->> 'km')::numeric between 5 and 100) then
+      return jsonb_build_object('error', 'Check the fare numbers'); end if;
+    update app.stand set fare_min = round((p ->> 'min')::numeric), fare_base = (p ->> 'base')::numeric, fare_km = (p ->> 'km')::numeric where id = me.stand_id; return null;
   elsif p_do = 'clearpin' then update app.users set pin = null where id = (p ->> 'user')::uuid and role = 'driver' and stand_id = me.stand_id; return null;
   elsif p_do = 'open' then update app.stand set open = coalesce((p ->> 'on')::boolean, false) where id = me.stand_id; return null;
   elsif p_do = 'wa' then
@@ -109,7 +166,7 @@ begin
 end $$;
 
 create or replace function public.ak_stands() returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'ml', name_ml, 'district', district, 'lat', lat, 'lng', lng, 'approx', approx, 'ready', ready, 'wa', wa, 'open', open) order by id) from app.stand
+  select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'ml', name_ml, 'district', district, 'lat', lat, 'lng', lng, 'approx', approx, 'ready', ready, 'wa', wa, 'open', open, 'fare', jsonb_build_array(fare_min, fare_base, fare_km)) order by id) from app.stand
 $$;
 
 drop function public.ak_join(text, text, text, text, text, int);
@@ -123,6 +180,9 @@ begin
   if (select count(*) from app.login_fail f where f.ip = v_ip and f.at > now() - interval '10 minutes') >= 15 then
     return jsonb_build_object('error', 'Too many wrong codes. Wait 10 minutes.');
   end if;
+  -- A passenger who scanned the poster has the QR text of that stand in place of a code.
+  if p_role = 'passenger' and length(p_code) = 16 then select * into s from app.stand where qr = p_code and ready; end if;
+  if s.id is not null then p_stand := s.id; else
   -- A stand uses its own code when it has one. The codes on stand 1 open every other stand.
   select * into s from app.stand where id = coalesce(p_stand, 1);
   h := case p_role when 'passenger' then s.passenger_code when 'driver' then s.driver_code when 'committee' then s.committee_code end;
@@ -133,6 +193,7 @@ begin
   if h is null or extensions.crypt(trim(coalesce(p_code, '')), h) <> h then
     insert into app.login_fail (ip) values (v_ip);
     return jsonb_build_object('error', 'Wrong code');
+  end if;
   end if;
   nm := left(trim(regexp_replace(coalesce(p_name, ''), '\s+', ' ', 'g')), 30);
   if length(nm) < 2 then return jsonb_build_object('error', 'Enter your name'); end if;
@@ -180,7 +241,7 @@ begin
   perform app.tick(me.stand_id);
   select * into s from app.stand where id = me.stand_id;
   out := jsonb_build_object('now', extract(epoch from clock_timestamp()) * 1000,
-    'stand', jsonb_build_object('id', s.id, 'name', s.name, 'ml', s.name_ml, 'ready', s.ready, 'approx', s.approx, 'lat', s.lat, 'lng', s.lng, 'geofence', s.geofence, 'radius', s.radius_m, 'fee', s.fee, 'secs', s.offer_secs),
+    'stand', jsonb_build_object('id', s.id, 'name', s.name, 'ml', s.name_ml, 'ready', s.ready, 'approx', s.approx, 'lat', s.lat, 'lng', s.lng, 'geofence', s.geofence, 'radius', s.radius_m, 'fee', s.fee, 'secs', s.offer_secs, 'fare', jsonb_build_array(s.fare_min, s.fare_base, s.fare_km)),
     'me', jsonb_build_object('id', me.id, 'role', me.role, 'name', me.name, 'auto', me.auto_no, 'sticker', me.sticker, 'status', me.status,
       'upi', me.upi, 'on', me.on_duty, 'gps', me.use_gps, 'blocked', coalesce(me.blocked_until > now(), false)),
     'free', (select count(*) from app.queue(me.stand_id) where not away),
@@ -257,6 +318,20 @@ begin
     elsif not exists (select 1 from app.sessions where user_id = me.id) then update app.users set phone = null where id = me.id; end if;
     perform app.ping(); return jsonb_build_object('ok', true);
   end if;
+  if p_do = 'forget' then
+    if me.role = 'committee' then return jsonb_build_object('error', 'Not possible now'); end if;
+    select * into s from app.stand where id = me.stand_id for update;
+    if exists (select 1 from app.rides where (passenger_id = me.id or driver_id = me.id) and stage in ('offer','coming','arrived','trip','reached') and not closed) then
+      return jsonb_build_object('error', 'Finish the ride first'); end if;
+    -- The rides stay as numbers only: no name, phone or place.
+    update app.reports set txt = split_part(txt, ' to ', 1) || ' to -' where ride_id in (select id from app.rides where passenger_id = me.id);
+    update app.rides set pick = '{"label":"-"}', dest = '{"label":"-"}', path_pick = null, path_trip = null, pos = null, closed = true where passenger_id = me.id;
+    delete from app.push where user_id = me.id; delete from app.sessions where user_id = me.id;
+    update app.users set name = 'Deleted', phone = null, upi = null, pin = null, auth_id = null, sticker = null, on_duty = false,
+      auto_no = case when role = 'driver' then 'DELETED-' || id end, status = case when role = 'driver' then 'rejected' else status end where id = me.id;
+    if me.role = 'driver' then perform app.pass_on(me.id); end if;
+    perform app.ping(); return jsonb_build_object('ok', true);
+  end if;
   -- One change at a time, so two drivers can never get the same ride.
   sid := me.stand_id;
   if me.role = 'passenger' and p_do = 'book' and p ? 'stand' then sid := (p ->> 'stand')::int; end if;
@@ -280,7 +355,7 @@ begin
     return jsonb_build_object('ok', true, 'state', public.ak_state(p_token));
   end if;
 
-  if p_do in ('phone','pin','clearpin','code','wa','open','fund','push') then
+  if p_do in ('phone','pin','clearpin','code','wa','open','fund','push','answer','want','newqr','fare') then
     x := app.more(me, p_do, p);
     if x is not null then return x; end if;
     perform app.ping();
@@ -292,7 +367,10 @@ begin
     if p_do = 'book' then
       if r.id is not null and r.stage not in ('none','paid') then return jsonb_build_object('error', 'You already have a ride'); end if;
       if me.auth_id is not null and not s.open then return jsonb_build_object('error', 'This stand does not take bookings from outside yet'); end if;
+      if (select count(*) from app.rides where passenger_id = me.id and stage = 'cancelled' and accepted_at is not null and created_at > now() - interval '2 hours') >= 3 then
+        return jsonb_build_object('error', 'You cancelled 3 rides. Try again after 2 hours.'); end if;
       k := (p ->> 'km')::numeric;
+      if p ? 'fare' and abs((p ->> 'fare')::int - app.fare(k, s)) > 1 then return jsonb_build_object('error', 'The fare has changed. Look at it again.'); end if;
       dist := app.dist_m((p #>> '{pick,lat}')::float8, (p #>> '{pick,lng}')::float8, (p #>> '{dest,lat}')::float8, (p #>> '{dest,lng}')::float8) / 1000;
       if k is null or dist is null or k <= 0 or k > 60 or k < dist * 0.9 then return jsonb_build_object('error', 'Choose a place within 60 km'); end if;
       if p ? 'stand' and (not s.ready or app.dist_m((p #>> '{pick,lat}')::float8, (p #>> '{pick,lng}')::float8, s.lat, s.lng) > 25000) then
@@ -302,13 +380,13 @@ begin
       update app.rides set closed = true where passenger_id = me.id;
       insert into app.rides (stand_id, passenger_id, pick, dest, km, fare, path_pick, path_trip)
       values (sid, me.id,
-        jsonb_build_object('lat', (p #>> '{pick,lat}')::float8, 'lng', (p #>> '{pick,lng}')::float8, 'label', left(p #>> '{pick,label}', 60)),
+        jsonb_build_object('lat', (p #>> '{pick,lat}')::float8, 'lng', (p #>> '{pick,lng}')::float8, 'label', left(p #>> '{pick,label}', 60), 'note', nullif(left(trim(p #>> '{pick,note}'), 60), '')),
         jsonb_build_object('lat', (p #>> '{dest,lat}')::float8, 'lng', (p #>> '{dest,lng}')::float8, 'label', left(p #>> '{dest,label}', 60)),
-        round(k, 1), app.fare(k), p -> 'pathPick', p -> 'pathTrip') returning * into r;
+        round(k, 1), app.fare(k, s), p -> 'pathPick', p -> 'pathTrip') returning * into r;
       perform app.offer(r.id);
     elsif r.id is null then return jsonb_build_object('error', 'No ride');
     elsif p_do = 'cancel' and r.stage in ('offer','none','coming','arrived') then
-      update app.rides set stage = 'cancelled', closed = true, offered_to = null where id = r.id;
+      update app.rides set stage = 'cancelled', closed = true, offered_to = null, cancel_why = case when p ->> 'why' in ('late','other_auto','plan','far') then p ->> 'why' end where id = r.id;
     elsif p_do = 'claim' and r.stage = 'reached' and r.pay_by = 'UPI' then update app.rides set claimed = true where id = r.id;
     elsif p_do = 'rate' and r.stage = 'paid' then
       update app.rides set rating = greatest(1, least(5, (p ->> 'n')::int)) where id = r.id;
@@ -403,7 +481,7 @@ begin
       update app.polls set status = 'closed' where status = 'open' and stand_id = sid;
       insert into app.polls (new_fee, stand_id) values (n, sid);
     elsif p_do = 'clear' then -- wipe test rides, keep people
-      delete from app.rides where stand_id = sid; delete from app.polls where stand_id = sid;
+      delete from app.rides where stand_id = sid; delete from app.polls where stand_id = sid; delete from app.wants where stand_id = sid;
       update app.users set on_duty = false, blocked_until = null where role = 'driver' and stand_id = sid;
       delete from app.users u where role = 'passenger' and stand_id = sid and not exists (select 1 from app.rides where passenger_id = u.id);
     else return jsonb_build_object('error', 'Not possible now'); end if;
@@ -432,14 +510,15 @@ end $$;
 
 -- Tell the driver's locked phone about a new request. Does nothing until push_url and push_secret are set.
 create function app.notify() returns trigger language plpgsql set search_path = '' as $$
-declare u text; k text; subs jsonb;
+declare u text; k text; vk text; subs jsonb;
 begin
+  select v into vk from app.setting where app.setting.k = 'vapid';
   select v into u from app.setting where app.setting.k = 'push_url'; select v into k from app.setting where app.setting.k = 'push_secret';
-  if u is null or k is null then return new; end if;
+  if u is null or k is null or vk is null then return new; end if;
   select jsonb_agg(jsonb_build_object('endpoint', endpoint, 'keys', jsonb_build_object('p256dh', p256dh, 'auth', auth))) into subs from app.push where user_id = new.offered_to;
   if subs is not null then
     execute 'select net.http_post(url := $1, body := $2, headers := $3)' using u,
-      jsonb_build_object('subs', subs, 'to', new.dest ->> 'label', 'fare', new.fare, 'ride', new.id),
+      jsonb_build_object('vapid', vk::jsonb, 'subs', subs, 'to', new.dest ->> 'label', 'fare', new.fare, 'ride', new.id),
       jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', k);
   end if;
   return new;
