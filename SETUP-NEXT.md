@@ -1,6 +1,6 @@
 # Switching on the field test
 
-The site works without the database step below; the new buttons stay hidden until it is run.
+Steps 1 and 3 were run on the live project on 24 December 2026. On a new project, the new buttons stay hidden until step 1 is run.
 
 ## 1. Database (needed for all)
 
